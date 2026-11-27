@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–2 are complete. Chunk 3, WarrantyVault Contract Design, is awaiting approval.
+Chunks 0–4 are complete. Chunk 5, Warranty Activation and NFT Transfers, is awaiting approval.
 
 ## Completed work
 
@@ -13,6 +13,8 @@ Chunks 0–2 are complete. Chunk 3, WarrantyVault Contract Design, is awaiting a
 - Configured Solidity `0.8.24`, the ethers plugin, and the `hardhat`, `localhost`, and `fuji` networks. Added `blockchain/.env.example` with an empty signing key field.
 - Started and verified the local Hardhat node on `127.0.0.1:8545`.
 - Implemented and deployed the six-decimal MockUSDC token. Its public `faucet()` gives the caller 1,000 mUSDC per request. OpenZeppelin ERC-20 handles transfers and spending approvals.
+- Designed WarrantyVault's ERC-721 passport, device and claim lifecycle, reserve accounting, permissions, storage, interface, and events in `docs/ARCHITECTURE.md`.
+- Implemented funded passport registration in `blockchain/contracts/WarrantyVault.sol`. Admins manage seller and arbiter approvals and the fee. An approved seller pays the reserve and fee in one registration transaction, and receives an ERC-721 passport with publicly readable registration details.
 
 ## Installed toolchain
 
@@ -20,7 +22,7 @@ Chunks 0–2 are complete. Chunk 3, WarrantyVault Contract Design, is awaiting a
 | --- | --- | --- |
 | Node.js | `24.5.0` | Runs the blockchain development tools. |
 | npm | `11.5.1` | Installs dependencies and manages the lockfile. |
-| Git for Windows | `2.47.0.windows.2` | Version control once a repository is initialized. |
+| Git for Windows | `2.47.0.windows.2` | Version control. |
 | `hardhat` | `2.26.3` | Local blockchain, Solidity compilation, and contract testing. |
 | `@nomicfoundation/hardhat-ethers` | `3.0.8` | Connects ethers to Hardhat's network and accounts. |
 | `ethers` | `6.13.5` | Reads blockchain data and builds transactions. |
@@ -36,7 +38,7 @@ Chunks 0–2 are complete. Chunk 3, WarrantyVault Contract Design, is awaiting a
 | Node.js module load | Passed. Hardhat's native EDR engine and ethers loaded on Windows. |
 | Manifest and lockfile review | Passed. The direct pins match, and package URLs use the public npm registry over HTTPS. |
 | `git check-ignore` in a temporary repository | Passed. Seven example paths were ignored and four were eligible for tracking, including `.env.example` and a deployment manifest. |
-| `git status --short --branch` in the workspace | The workspace is outside a Git repository. The managed setup restricts writes to `.git`. |
+| `git status --short --branch` in the workspace | At Chunk 0, the workspace was outside a Git repository. |
 
 The setup used `New-Item`, `npm.cmd init -y`, and `npm.cmd pkg set 'private=true' --json`. A later npm metadata edit hit a write permission error, so the manifest was updated directly. The five pins were written together and installed using one `npm.cmd install`. The first registry request was denied in the sandbox. The same install succeeded after a network-enabled retry with a temporary npm cache. A first Git ignore probe exposed Windows carriage returns in the paths passed via standard input. Passing the paths as arguments resolved the check.
 
@@ -79,23 +81,47 @@ The default sandbox blocked creation of Hardhat's Windows compiler cache. The co
 
 The address and sample balances belong to the current local node. Restarting it clears the deployment and its transactions. The reusable deployment scripts and manifests are planned for Chunk 9.
 
+## Chunk 3 design verification
+
+| Check | Result |
+| --- | --- |
+| Solidity `0.8.24` with `--standard-json` | Compiled the documented structs and interface in memory. The resulting ABI contained the planned methods and events, including inherited ERC-721 transfers. |
+| Lifecycle and accounting review | Traced the 20 mUSDC reserve through a 12 mUSDC payout, resale with 8 mUSDC, and expiry refund. Checked the rules for cancellation, other device reserves, fallback timing, and a claim still pending at expiry. |
+| `npm.cmd exec --offline -- hardhat test` | All six existing MockUSDC tests passed. WarrantyVault behavior is still at the design stage. |
+
+The design uses a seven-day fallback delay. A timely pending claim survives expiry and retains its reserve until an assigned arbiter decides it. Approval changes apply to future assignments and registrations. A cancelled registration refunds the full reserve and archives the original commitment, while the registration fee remains with the treasury. The seller's `maxFee` protects the signed registration from a later fee increase.
+
+Chunk 3 used the existing dependencies and changed the two project documentation files. Git is now initialized on `main` with `origin/main` as its upstream.
+
+## Chunk 4 registration verification
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd exec --offline -- hardhat compile` | Passed. Compiled WarrantyVault and its imports with Solidity `0.8.24` and the Paris EVM target. |
+| `npm.cmd exec --offline -- hardhat test` | All 19 tests passed, including 13 WarrantyVault registration tests and six existing MockUSDC tests. |
+| Inspect the artifact with `ethers.Interface` | Passed. Checked the registration input tuple, passport read outputs, `DeviceRegistered` event, and ERC-721 owner read. |
+
+The registration tests confirmed that a 22 mUSDC payment locks 20 mUSDC for the device, sends 2 mUSDC to the treasury, and mints token ID `1` to the seller. A second passport can carry its own reserve. Invalid approvals, duplicate commitments, and a fee above the seller's `maxFee` are rejected. Insufficient token balance or allowance rolls back the funding, commitment index, passport, and seller statistics. A seller can correct the allowance and retry the same registration.
+
+Chunk 4 used the existing OpenZeppelin and Hardhat dependencies. The suite deployed WarrantyVault in Hardhat's in-process test network. The standalone WarrantyVault deployment address is pending Chunk 9.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
-- The local deployment contains MockUSDC. The WarrantyVault contract and Fuji deployment are pending.
+- The current WarrantyVault implementation covers funded registration. The inherited ERC-721 transfers remain available during this stage. Chunk 5 adds the pre-activation transfer restriction, initial sale, resale rules, and cancellation.
+- Claim resolution, expiry refunds, and Fuji deployment are pending. In the arbitration design, if neither assigned arbiter resolves a pending claim, the device reserve stays locked until a decision.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 3 | WarrantyVault contract design, reserve accounting, and fallback arbitration. |
-| 4–9 | Registration, activation, transfers, claims, expiry, history, comprehensive tests, local deployment, and test accounts. |
+| 5–9 | Activation, transfers, claims, expiry, history, comprehensive tests, local deployment, and test accounts. |
 | 10–16 | Frontend, wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 3. It will document WarrantyVault's contract interface, data model, lifecycle, permissions, accounting, events, and fallback arbitration rules.
+Approve Chunk 5. It will implement and test first-sale activation, transfer restrictions, resale with the original warranty dates and reserve, and cancellation of unsold registrations.
 
-Suggested Chunk 2 commit once Git is available: `feat: add MockUSDC test token and faucet`.
+Suggested Chunk 4 commit message `feat: register funded WarrantyVault device passports`.
