@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–4 are complete. Chunk 5, Warranty Activation and NFT Transfers, is awaiting approval.
+Chunks 0–5 are complete. Chunk 6, Warranty Claims and Arbitration, is awaiting approval.
 
 ## Completed work
 
@@ -15,6 +15,7 @@ Chunks 0–4 are complete. Chunk 5, Warranty Activation and NFT Transfers, is aw
 - Implemented and deployed the six-decimal MockUSDC token. Its public `faucet()` gives the caller 1,000 mUSDC per request. OpenZeppelin ERC-20 handles transfers and spending approvals.
 - Designed WarrantyVault's ERC-721 passport, device and claim lifecycle, reserve accounting, permissions, storage, interface, and events in `docs/ARCHITECTURE.md`.
 - Implemented funded passport registration in `blockchain/contracts/WarrantyVault.sol`. Admins manage seller and arbiter approvals and the fee. An approved seller pays the reserve and fee in one registration transaction, and receives an ERC-721 passport with publicly readable registration details.
+- Implemented first-sale warranty activation, the pre-activation transfer lock, resale with the original dates and reserve, and cancellation of unsold registrations with a reserve refund.
 
 ## Installed toolchain
 
@@ -105,23 +106,33 @@ The registration tests confirmed that a 22 mUSDC payment locks 20 mUSDC for the 
 
 Chunk 4 used the existing OpenZeppelin and Hardhat dependencies. The suite deployed WarrantyVault in Hardhat's in-process test network. The standalone WarrantyVault deployment address is pending Chunk 9.
 
+## Chunk 5 lifecycle verification
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd exec --offline -- hardhat compile` | Passed. Recompiled `WarrantyVault.sol` with Solidity `0.8.24` and the Paris EVM target. |
+| `npm.cmd exec --offline -- hardhat test --network hardhat` | All 31 tests passed, including 12 lifecycle tests, 13 registration tests, and six MockUSDC tests. |
+
+The lifecycle tests activated a passport 40 days after registration and verified that the buyer still received the full 90-day warranty. They checked standard and safe transfer locks before activation, rollback when the buyer contract cannot receive the NFT, and preservation of all device data across resale. At the expiry timestamp, coverage reads as expired and the passport remains transferable.
+
+Cancelling an unsold registration refunded its 20 mUSDC reserve, left the 2 mUSDC fee with the treasury, burned the NFT, and preserved the archived commitment. The tests verified that another device's reserve stays backed and that removing a seller's approval preserves their authority over existing unsold registrations. Chunk 5 used the existing dependencies and tested on Hardhat's in-process network.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
-- The current WarrantyVault implementation covers funded registration. The inherited ERC-721 transfers remain available during this stage. Chunk 5 adds the pre-activation transfer restriction, initial sale, resale rules, and cancellation.
-- Claim resolution, expiry refunds, and Fuji deployment are pending. In the arbitration design, if neither assigned arbiter resolves a pending claim, the device reserve stays locked until a decision.
+- The current WarrantyVault implementation covers funded registration, activation, transfers, and cancellation of unsold passports. Claim handling, withdrawal after expiry, service records, and Fuji deployment are pending. In the arbitration design, if neither assigned arbiter resolves a pending claim, the device reserve stays locked until a decision.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 5–9 | Activation, transfers, claims, expiry, history, comprehensive tests, local deployment, and test accounts. |
+| 6–9 | Claims, expiry, history, comprehensive tests, local deployment, and test accounts. |
 | 10–16 | Frontend, wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 5. It will implement and test first-sale activation, transfer restrictions, resale with the original warranty dates and reserve, and cancellation of unsold registrations.
+Approve Chunk 6. It will implement and test owner claim filing, the pending-claim transfer lock, assigned arbiters' claim decisions, direct reserve payouts, and fallback eligibility after seven days.
 
-Suggested Chunk 4 commit message `feat: register funded WarrantyVault device passports`.
+Suggested Chunk 5 commit message `feat: activate and transfer funded warranty passports`.

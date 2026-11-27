@@ -69,6 +69,10 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     error FeeAboveLimit(uint256 currentFee, uint256 maxFee);
     error InexactDeposit();
     error PassportNotFound(uint256 tokenId);
+    error DeviceNotRegistered(uint256 tokenId);
+    error NotRegistrationSeller(uint256 tokenId, address caller);
+    error InvalidBuyer(address buyer);
+    error PassportTransferLocked(uint256 tokenId);
 
     event SellerApprovalSet(address indexed seller, bool approved);
     event ArbiterApprovalSet(address indexed arbiter, bool approved);
@@ -82,6 +86,8 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         uint256 reserve,
         uint256 feePaid
     );
+    event WarrantyActivated(uint256 indexed tokenId, address indexed buyer, uint256 activatedAt, uint256 expiresAt);
+    event RegistrationCancelled(uint256 indexed tokenId, address indexed seller, uint256 refunded);
 
     IERC20 public immutable paymentToken;
     address public immutable feeRecipient;
@@ -188,17 +194,79 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         );
     }
 
+    /// @notice Starts the warranty and delivers the passport to the first buyer.
+    function startWarranty(uint256 tokenId, address buyer) external nonReentrant {
+        Device storage device = _requireSellerRegistration(tokenId);
+        address seller = device.seller;
+        if (buyer == address(0) || buyer == seller) revert InvalidBuyer(buyer);
+
+        uint256 activatedAt = block.timestamp;
+        uint256 expiresAt = activatedAt + device.warrantyDurationSeconds;
+        device.activatedAt = activatedAt;
+        device.expiresAt = expiresAt;
+        device.state = DeviceState.Activated;
+        _sellerStats[seller].activatedCount += 1;
+
+        emit WarrantyActivated(tokenId, buyer, activatedAt, expiresAt);
+        _safeTransfer(seller, buyer, tokenId);
+    }
+
+    /// @notice Cancels an unsold passport and returns its reserve to its seller.
+    function cancelRegistration(uint256 tokenId) external nonReentrant {
+        Device storage device = _requireSellerRegistration(tokenId);
+        address seller = device.seller;
+        uint256 refund = device.reserveRemaining;
+
+        device.state = DeviceState.Cancelled;
+        device.reserveRemaining = 0;
+        totalReserved -= refund;
+
+        SellerStats storage stats = _sellerStats[seller];
+        stats.cancelledCount += 1;
+        stats.reserveLocked -= refund;
+        stats.returnedToSeller += refund;
+
+        _burn(tokenId);
+        paymentToken.safeTransfer(seller, refund);
+        emit RegistrationCancelled(tokenId, seller, refund);
+    }
+
     function getPassport(uint256 tokenId)
         external
         view
         returns (Device memory device, address currentOwner, CoverageStatus coverageStatus)
     {
-        device = _devices[tokenId];
-        if (device.state == DeviceState.Unregistered) revert PassportNotFound(tokenId);
-        return (device, ownerOf(tokenId), CoverageStatus.Funded);
+        device = _requireDevice(tokenId);
+        currentOwner = _ownerOf(tokenId);
+
+        if (device.state == DeviceState.Registered) return (device, currentOwner, CoverageStatus.Funded);
+        if (device.state == DeviceState.Cancelled) return (device, currentOwner, CoverageStatus.Cancelled);
+        if (block.timestamp >= device.expiresAt) return (device, currentOwner, CoverageStatus.Expired);
+        if (device.reserveRemaining == 0) return (device, currentOwner, CoverageStatus.Exhausted);
+        return (device, currentOwner, CoverageStatus.Active);
     }
 
     function sellerStats(address seller) external view returns (SellerStats memory) {
         return _sellerStats[seller];
+    }
+
+    function _requireDevice(uint256 tokenId) private view returns (Device storage device) {
+        device = _devices[tokenId];
+        if (device.state == DeviceState.Unregistered) revert PassportNotFound(tokenId);
+    }
+
+    function _requireSellerRegistration(uint256 tokenId) private view returns (Device storage device) {
+        device = _requireDevice(tokenId);
+        if (device.state != DeviceState.Registered) revert DeviceNotRegistered(tokenId);
+        if (device.seller != msg.sender || _ownerOf(tokenId) != msg.sender) {
+            revert NotRegistrationSeller(tokenId, msg.sender);
+        }
+    }
+
+    function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
+        if (to != address(0) && _ownerOf(tokenId) != address(0) && _devices[tokenId].state != DeviceState.Activated) {
+            revert PassportTransferLocked(tokenId);
+        }
+        return super._update(to, tokenId, auth);
     }
 }

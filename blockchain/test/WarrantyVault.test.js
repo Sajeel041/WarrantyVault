@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { ethers } = require("hardhat");
 
-describe("WarrantyVault registration", function () {
+describe("WarrantyVault", function () {
   const reserve = ethers.parseUnits("20", 6);
   const initialFee = ethers.parseUnits("2", 6);
   const amountDue = reserve + initialFee;
@@ -16,10 +16,13 @@ describe("WarrantyVault registration", function () {
   let fallbackArbiter;
   let treasury;
   let outsider;
+  let buyer;
+  let resaleBuyer;
   let registration;
 
   beforeEach(async function () {
-    [admin, seller, primaryArbiter, fallbackArbiter, treasury, outsider] = await ethers.getSigners();
+    [admin, seller, primaryArbiter, fallbackArbiter, treasury, outsider, buyer, resaleBuyer] =
+      await ethers.getSigners();
     token = await ethers.deployContract("MockUSDC");
     await token.waitForDeployment();
     vault = await ethers.deployContract("WarrantyVault", [
@@ -255,5 +258,221 @@ describe("WarrantyVault registration", function () {
   it("returns no matching ID for an unknown commitment and rejects an unknown passport", async function () {
     assert.equal(await vault.tokenOfImei(registration.imeiCommitment), 0n);
     await assert.rejects(vault.getPassport(1n), /PassportNotFound/);
+  });
+
+  describe("registered passport lifecycle", function () {
+    beforeEach(async function () {
+      await fundSeller();
+      await (await vault.connect(seller).registerDevice(registration)).wait();
+    });
+
+    it("starts the full warranty at the first sale and safely delivers the passport", async function () {
+      const { device: registered } = await vault.getPassport(1n);
+      const saleTime = registered.registeredAt + 40n * 24n * 60n * 60n;
+      await ethers.provider.send("evm_setNextBlockTimestamp", [Number(saleTime)]);
+
+      const receipt = await (await vault.connect(seller).startWarranty(1n, buyer.address)).wait();
+      const event = receipt.logs.find(
+        (log) => log.address === vaultAddress && log.fragment?.name === "WarrantyActivated",
+      );
+      assert.ok(event);
+      assert.equal(event.args.tokenId, 1n);
+      assert.equal(event.args.buyer, buyer.address);
+      assert.equal(event.args.activatedAt, saleTime);
+      assert.equal(event.args.expiresAt, saleTime + warrantyDurationSeconds);
+
+      const { device, currentOwner, coverageStatus } = await vault.getPassport(1n);
+      assert.equal(currentOwner, buyer.address);
+      assert.equal(await vault.ownerOf(1n), buyer.address);
+      assert.equal(await vault.balanceOf(seller.address), 0n);
+      assert.equal(await vault.balanceOf(buyer.address), 1n);
+      assert.equal(device.seller, seller.address);
+      assert.equal(device.state, 2n); // Activated
+      assert.equal(coverageStatus, 1n); // Active
+      assert.equal(device.registeredAt, registered.registeredAt);
+      assert.equal(device.activatedAt, saleTime);
+      assert.equal(device.expiresAt, saleTime + warrantyDurationSeconds);
+      assert.equal(device.reserveRemaining, reserve);
+      assert.equal(await token.balanceOf(vaultAddress), reserve);
+      assert.equal(await token.balanceOf(treasury.address), initialFee);
+      assert.equal((await vault.sellerStats(seller.address)).activatedCount, 1n);
+    });
+
+    it("requires the original seller to activate even when an operator has approval", async function () {
+      await (await vault.connect(seller).approve(outsider.address, 1n)).wait();
+      await assert.rejects(vault.connect(outsider).startWarranty(1n, buyer.address), /NotRegistrationSeller/);
+
+      const passport = await vault.getPassport(1n);
+      assert.equal(passport.currentOwner, seller.address);
+      assert.equal(passport.device.activatedAt, 0n);
+    });
+
+    it("rejects the zero address and the seller as the first buyer", async function () {
+      const sellerVault = vault.connect(seller);
+      await assert.rejects(sellerVault.startWarranty(1n, ethers.ZeroAddress), /InvalidBuyer/);
+      await assert.rejects(sellerVault.startWarranty(1n, seller.address), /InvalidBuyer/);
+      assert.equal((await vault.getPassport(1n)).coverageStatus, 0n); // Funded
+    });
+
+    it("rolls back activation if a contract buyer cannot receive the passport", async function () {
+      await assert.rejects(
+        vault.connect(seller).startWarranty(1n, await token.getAddress()),
+        /ERC721InvalidReceiver/,
+      );
+
+      const { device, currentOwner, coverageStatus } = await vault.getPassport(1n);
+      assert.equal(currentOwner, seller.address);
+      assert.equal(coverageStatus, 0n); // Funded
+      assert.equal(device.activatedAt, 0n);
+      assert.equal(device.expiresAt, 0n);
+      assert.equal(device.reserveRemaining, reserve);
+      assert.equal((await vault.sellerStats(seller.address)).activatedCount, 0n);
+    });
+
+    it("blocks standard, safe, and approved-operator transfers before activation", async function () {
+      const sellerVault = vault.connect(seller);
+      await (await sellerVault.setApprovalForAll(outsider.address, true)).wait();
+      const operatorVault = vault.connect(outsider);
+
+      await assert.rejects(sellerVault.transferFrom(seller.address, buyer.address, 1n), /PassportTransferLocked/);
+      await assert.rejects(
+        sellerVault["safeTransferFrom(address,address,uint256)"](seller.address, buyer.address, 1n),
+        /PassportTransferLocked/,
+      );
+      await assert.rejects(operatorVault.transferFrom(seller.address, buyer.address, 1n), /PassportTransferLocked/);
+      await assert.rejects(
+        operatorVault["safeTransferFrom(address,address,uint256,bytes)"](seller.address, buyer.address, 1n, "0x"),
+        /PassportTransferLocked/,
+      );
+      assert.equal(await vault.ownerOf(1n), seller.address);
+    });
+
+    it("rejects a second activation and cancellation after the first sale", async function () {
+      const sellerVault = vault.connect(seller);
+      await (await sellerVault.startWarranty(1n, buyer.address)).wait();
+      const activated = await vault.getPassport(1n);
+
+      await assert.rejects(sellerVault.startWarranty(1n, resaleBuyer.address), /DeviceNotRegistered/);
+      await assert.rejects(sellerVault.cancelRegistration(1n), /DeviceNotRegistered/);
+      assert.deepEqual(Array.from((await vault.getPassport(1n)).device), Array.from(activated.device));
+      assert.equal(await vault.ownerOf(1n), buyer.address);
+      assert.equal(await vault.totalReserved(), reserve);
+    });
+
+    it("preserves the device, warranty dates, and reserve on an authorized resale", async function () {
+      await (await vault.connect(seller).startWarranty(1n, buyer.address)).wait();
+      const before = await vault.getPassport(1n);
+      const operatorVault = vault.connect(outsider);
+
+      await assert.rejects(
+        operatorVault.transferFrom(buyer.address, resaleBuyer.address, 1n),
+        /ERC721InsufficientApproval/,
+      );
+      await (await vault.connect(buyer).approve(outsider.address, 1n)).wait();
+      await (
+        await operatorVault["safeTransferFrom(address,address,uint256)"](buyer.address, resaleBuyer.address, 1n)
+      ).wait();
+
+      const after = await vault.getPassport(1n);
+      assert.equal(after.currentOwner, resaleBuyer.address);
+      assert.equal(after.coverageStatus, before.coverageStatus);
+      assert.deepEqual(Array.from(after.device), Array.from(before.device));
+      assert.equal(await vault.getApproved(1n), ethers.ZeroAddress);
+      assert.equal(await vault.totalReserved(), reserve);
+      assert.equal(await token.balanceOf(treasury.address), initialFee);
+      assert.equal((await vault.sellerStats(seller.address)).activatedCount, 1n);
+    });
+
+    it("marks coverage expired at its deadline and keeps the passport transferable", async function () {
+      await (await vault.connect(seller).startWarranty(1n, buyer.address)).wait();
+      const { device } = await vault.getPassport(1n);
+      await ethers.provider.send("evm_setNextBlockTimestamp", [Number(device.expiresAt - 1n)]);
+      await ethers.provider.send("evm_mine", []);
+      assert.equal((await vault.getPassport(1n)).coverageStatus, 1n); // Active
+
+      await ethers.provider.send("evm_setNextBlockTimestamp", [Number(device.expiresAt)]);
+      await (await vault.connect(buyer).transferFrom(buyer.address, resaleBuyer.address, 1n)).wait();
+      const after = await vault.getPassport(1n);
+      assert.equal(after.currentOwner, resaleBuyer.address);
+      assert.equal(after.coverageStatus, 3n); // Expired
+      assert.deepEqual(Array.from(after.device), Array.from(device));
+    });
+
+    it("refunds an unsold reserve, burns the NFT, and archives the original commitment", async function () {
+      const sellerVault = vault.connect(seller);
+      const balanceBefore = await token.balanceOf(seller.address);
+      const receipt = await (await sellerVault.cancelRegistration(1n)).wait();
+      const event = receipt.logs.find(
+        (log) => log.address === vaultAddress && log.fragment?.name === "RegistrationCancelled",
+      );
+      assert.ok(event);
+      assert.equal(event.args.tokenId, 1n);
+      assert.equal(event.args.seller, seller.address);
+      assert.equal(event.args.refunded, reserve);
+      assert.equal(await token.balanceOf(seller.address), balanceBefore + reserve);
+      assert.equal(await token.balanceOf(vaultAddress), 0n);
+      assert.equal(await token.balanceOf(treasury.address), initialFee);
+      assert.equal(await vault.totalReserved(), 0n);
+      assert.equal(await vault.balanceOf(seller.address), 0n);
+      await assert.rejects(vault.ownerOf(1n), /ERC721NonexistentToken/);
+
+      const { device, currentOwner, coverageStatus } = await vault.getPassport(1n);
+      assert.equal(currentOwner, ethers.ZeroAddress);
+      assert.equal(coverageStatus, 4n); // Cancelled
+      assert.equal(device.state, 3n); // Cancelled
+      assert.equal(device.imeiCommitment, registration.imeiCommitment);
+      assert.equal(device.initialReserve, reserve);
+      assert.equal(device.reserveRemaining, 0n);
+      assert.equal(await vault.tokenOfImei(registration.imeiCommitment), 1n);
+
+      const stats = await vault.sellerStats(seller.address);
+      assert.equal(stats.registeredCount, 1n);
+      assert.equal(stats.cancelledCount, 1n);
+      assert.equal(stats.reserveFunded, reserve);
+      assert.equal(stats.reserveLocked, 0n);
+      assert.equal(stats.returnedToSeller, reserve);
+
+      await assert.rejects(sellerVault.cancelRegistration(1n), /DeviceNotRegistered/);
+      await assert.rejects(sellerVault.startWarranty(1n, buyer.address), /DeviceNotRegistered/);
+      await (await token.connect(seller).approve(vaultAddress, amountDue)).wait();
+      await assert.rejects(sellerVault.registerDevice(registration), /DuplicateCommitment/);
+    });
+
+    it("honors existing registrations after seller approval is revoked and keeps other reserves backed", async function () {
+      const secondReserve = ethers.parseUnits("30", 6);
+      await fundSeller(secondReserve + initialFee);
+      const sellerVault = vault.connect(seller);
+      await (
+        await sellerVault.registerDevice({
+          ...registration,
+          imeiCommitment: ethers.id("fictional-device-two"),
+          reserve: secondReserve,
+        })
+      ).wait();
+      await (await vault.setSeller(seller.address, false)).wait();
+
+      await (await sellerVault.cancelRegistration(1n)).wait();
+      await (await sellerVault.startWarranty(2n, buyer.address)).wait();
+
+      assert.equal(await vault.totalReserved(), secondReserve);
+      assert.equal(await token.balanceOf(vaultAddress), secondReserve);
+      assert.equal(await vault.ownerOf(2n), buyer.address);
+      assert.equal((await vault.getPassport(2n)).device.reserveRemaining, secondReserve);
+      assert.equal((await vault.sellerStats(seller.address)).reserveLocked, secondReserve);
+    });
+
+    it("rejects cancellation by the admin or an approved NFT operator", async function () {
+      await (await vault.connect(seller).approve(outsider.address, 1n)).wait();
+      await assert.rejects(vault.cancelRegistration(1n), /NotRegistrationSeller/);
+      await assert.rejects(vault.connect(outsider).cancelRegistration(1n), /NotRegistrationSeller/);
+      assert.equal(await vault.ownerOf(1n), seller.address);
+      assert.equal(await vault.totalReserved(), reserve);
+    });
+
+    it("rejects lifecycle calls for an unknown passport", async function () {
+      const sellerVault = vault.connect(seller);
+      await assert.rejects(sellerVault.startWarranty(2n, buyer.address), /PassportNotFound/);
+      await assert.rejects(sellerVault.cancelRegistration(2n), /PassportNotFound/);
+    });
   });
 });
