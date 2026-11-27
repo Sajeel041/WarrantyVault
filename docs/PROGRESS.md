@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–5 are complete. Chunk 6, Warranty Claims and Arbitration, is awaiting approval.
+Chunks 0–6 are complete. Chunk 7, Warranty Expiry, Reserve Refunds and History, is awaiting approval.
 
 ## Completed work
 
@@ -16,6 +16,7 @@ Chunks 0–5 are complete. Chunk 6, Warranty Claims and Arbitration, is awaiting
 - Designed WarrantyVault's ERC-721 passport, device and claim lifecycle, reserve accounting, permissions, storage, interface, and events in `docs/ARCHITECTURE.md`.
 - Implemented funded passport registration in `blockchain/contracts/WarrantyVault.sol`. Admins manage seller and arbiter approvals and the fee. An approved seller pays the reserve and fee in one registration transaction, and receives an ERC-721 passport with publicly readable registration details.
 - Implemented first-sale warranty activation, the pre-activation transfer lock, resale with the original dates and reserve, and cancellation of unsold registrations with a reserve refund.
+- Implemented owner claim filing, claim history, the pending-claim transfer lock, and assigned-arbiter settlement with a seven-day fallback window.
 
 ## Installed toolchain
 
@@ -117,22 +118,33 @@ The lifecycle tests activated a passport 40 days after registration and verified
 
 Cancelling an unsold registration refunded its 20 mUSDC reserve, left the 2 mUSDC fee with the treasury, burned the NFT, and preserved the archived commitment. The tests verified that another device's reserve stays backed and that removing a seller's approval preserves their authority over existing unsold registrations. Chunk 5 used the existing dependencies and tested on Hardhat's in-process network.
 
+## Chunk 6 claim and arbitration verification
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd exec --offline -- hardhat compile` | Passed. Recompiled `WarrantyVault.sol` with Solidity `0.8.24` and the Paris EVM target. |
+| `npm.cmd exec --offline -- hardhat test --network hardhat` | All 50 tests passed, including 19 new claim and arbitration tests. |
+
+The payout test requested 15 mUSDC against a 20 mUSDC reserve. The assigned primary approved 12 mUSDC, which went directly to the claimant. The passport's remaining reserve, vault balance, and seller's locked reserve each reflected the remaining 8 mUSDC. The resale buyer inherited that coverage and the original expiry. Separate tests verified that a rejection preserves coverage, a paid claim cannot be settled twice, and another device's reserve stays fully backed.
+
+The tests verified owner-only filing, one pending claim per device, the transfer lock, payout limits, and arbiter authorization. The fallback was blocked one second before eligibility and could decide at exactly seven days. A timely claim stayed pending after expiry and could still be settled by the primary a year later. Chunk 6 used the existing dependencies and tested on Hardhat's in-process network.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
-- The current WarrantyVault implementation covers funded registration, activation, transfers, and cancellation of unsold passports. Claim handling, withdrawal after expiry, service records, and Fuji deployment are pending. In the arbitration design, if neither assigned arbiter resolves a pending claim, the device reserve stays locked until a decision.
+- Withdrawal after expiry, repair service records, and Fuji deployment are pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 6–9 | Claims, expiry, history, comprehensive tests, local deployment, and test accounts. |
+| 7–9 | Expiry, reserve refunds, repair history, comprehensive tests, local deployment, and test accounts. |
 | 10–16 | Frontend, wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 6. It will implement and test owner claim filing, the pending-claim transfer lock, assigned arbiters' claim decisions, direct reserve payouts, and fallback eligibility after seven days.
+Approve Chunk 7. It will implement and test seller withdrawal of unused coverage after expiry, the withdrawal lock for pending claims, and append-only repair history.
 
-Suggested Chunk 5 commit message `feat: activate and transfer funded warranty passports`.
+Suggested Chunk 6 commit message `feat: settle WarrantyVault claims from funded reserves`.

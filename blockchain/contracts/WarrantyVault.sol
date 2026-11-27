@@ -15,6 +15,7 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     enum DeviceState { Unregistered, Registered, Activated, Cancelled }
     enum CoverageStatus { Funded, Active, Exhausted, Expired, Cancelled }
     enum ConditionGrade { Unspecified, A, B, C }
+    enum ClaimStatus { None, Pending, Approved, Rejected }
 
     struct RegisterDeviceParams {
         bytes32 imeiCommitment;
@@ -48,6 +49,20 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         DeviceState state;
     }
 
+    struct Claim {
+        uint256 id;
+        uint256 tokenId;
+        address claimant;
+        bytes32 evidenceHash;
+        uint256 requestedAmount;
+        uint256 filedAt;
+        ClaimStatus status;
+        uint256 approvedAmount;
+        bytes32 decisionHash;
+        address resolvedBy;
+        uint256 resolvedAt;
+    }
+
     struct SellerStats {
         uint256 registeredCount;
         uint256 activatedCount;
@@ -73,6 +88,19 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     error NotRegistrationSeller(uint256 tokenId, address caller);
     error InvalidBuyer(address buyer);
     error PassportTransferLocked(uint256 tokenId);
+    error DeviceNotActivated(uint256 tokenId);
+    error NotPassportOwner(uint256 tokenId, address caller);
+    error WarrantyExpired(uint256 tokenId);
+    error ClaimAlreadyPending(uint256 tokenId, uint256 claimId);
+    error InvalidEvidenceHash();
+    error InvalidClaimAmount(uint256 amount, uint256 reserveRemaining);
+    error ClaimNotFound(uint256 claimId);
+    error ClaimNotPending(uint256 claimId);
+    error ClaimantCannotArbitrate(uint256 claimId);
+    error NotAssignedArbiter(uint256 claimId, address caller);
+    error FallbackNotEligible(uint256 claimId, uint256 eligibleAt);
+    error InvalidDecisionHash();
+    error InvalidPayoutAmount(uint256 amount, uint256 requestedAmount, uint256 reserveRemaining);
 
     event SellerApprovalSet(address indexed seller, bool approved);
     event ArbiterApprovalSet(address indexed arbiter, bool approved);
@@ -88,7 +116,25 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     );
     event WarrantyActivated(uint256 indexed tokenId, address indexed buyer, uint256 activatedAt, uint256 expiresAt);
     event RegistrationCancelled(uint256 indexed tokenId, address indexed seller, uint256 refunded);
+    event ClaimFiled(
+        uint256 indexed claimId,
+        uint256 indexed tokenId,
+        address indexed claimant,
+        bytes32 evidenceHash,
+        uint256 requestedAmount,
+        uint256 filedAt
+    );
+    event ClaimResolved(
+        uint256 indexed claimId,
+        uint256 indexed tokenId,
+        address indexed arbiter,
+        ClaimStatus status,
+        uint256 approvedAmount,
+        bytes32 decisionHash,
+        uint256 resolvedAt
+    );
 
+    uint256 public constant FALLBACK_DELAY = 7 days;
     IERC20 public immutable paymentToken;
     address public immutable feeRecipient;
     uint256 public fee;
@@ -99,7 +145,10 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     mapping(bytes32 => uint256) public tokenOfImei;
 
     uint256 private _nextTokenId = 1;
+    uint256 private _nextClaimId = 1;
     mapping(uint256 => Device) private _devices;
+    mapping(uint256 => Claim) private _claims;
+    mapping(uint256 => uint256[]) private _claimIdsByToken;
     mapping(address => SellerStats) private _sellerStats;
 
     constructor(address initialOwner, IERC20 paymentToken_, address feeRecipient_, uint256 initialFee)
@@ -231,6 +280,57 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         emit RegistrationCancelled(tokenId, seller, refund);
     }
 
+    /// @notice Opens a claim against an activated passport's available reserve.
+    function fileClaim(uint256 tokenId, bytes32 evidenceHash, uint256 amount) external returns (uint256 claimId) {
+        Device storage device = _requireDevice(tokenId);
+        if (device.state != DeviceState.Activated) revert DeviceNotActivated(tokenId);
+        if (_ownerOf(tokenId) != msg.sender) revert NotPassportOwner(tokenId, msg.sender);
+        if (block.timestamp >= device.expiresAt) revert WarrantyExpired(tokenId);
+        if (device.pendingClaimId != 0) revert ClaimAlreadyPending(tokenId, device.pendingClaimId);
+        if (evidenceHash == bytes32(0)) revert InvalidEvidenceHash();
+        if (amount == 0 || amount > device.reserveRemaining) revert InvalidClaimAmount(amount, device.reserveRemaining);
+
+        claimId = _nextClaimId;
+        _nextClaimId += 1;
+
+        Claim storage claim = _claims[claimId];
+        claim.id = claimId;
+        claim.tokenId = tokenId;
+        claim.claimant = msg.sender;
+        claim.evidenceHash = evidenceHash;
+        claim.requestedAmount = amount;
+        claim.filedAt = block.timestamp;
+        claim.status = ClaimStatus.Pending;
+        device.pendingClaimId = claimId;
+        _claimIdsByToken[tokenId].push(claimId);
+
+        emit ClaimFiled(claimId, tokenId, msg.sender, evidenceHash, amount, claim.filedAt);
+    }
+
+    /// @notice Resolves a pending claim and pays the recorded claimant from this device's reserve.
+    function approveClaim(uint256 claimId, uint256 amount, bytes32 decisionHash) external nonReentrant {
+        (Claim storage claim, Device storage device) = _requireResolvableClaim(claimId);
+        if (amount == 0 || amount > claim.requestedAmount || amount > device.reserveRemaining) {
+            revert InvalidPayoutAmount(amount, claim.requestedAmount, device.reserveRemaining);
+        }
+
+        _recordClaimDecision(claim, device, ClaimStatus.Approved, amount, decisionHash);
+        device.reserveRemaining -= amount;
+        totalReserved -= amount;
+
+        SellerStats storage stats = _sellerStats[device.seller];
+        stats.reserveLocked -= amount;
+        stats.paidToClaimants += amount;
+
+        paymentToken.safeTransfer(claim.claimant, amount);
+    }
+
+    /// @notice Resolves a pending claim without a payout and records its reason hash.
+    function rejectClaim(uint256 claimId, bytes32 reasonHash) external {
+        (Claim storage claim, Device storage device) = _requireResolvableClaim(claimId);
+        _recordClaimDecision(claim, device, ClaimStatus.Rejected, 0, reasonHash);
+    }
+
     function getPassport(uint256 tokenId)
         external
         view
@@ -244,6 +344,19 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         if (block.timestamp >= device.expiresAt) return (device, currentOwner, CoverageStatus.Expired);
         if (device.reserveRemaining == 0) return (device, currentOwner, CoverageStatus.Exhausted);
         return (device, currentOwner, CoverageStatus.Active);
+    }
+
+    function getClaim(uint256 claimId) external view returns (Claim memory) {
+        return _requireClaim(claimId);
+    }
+
+    function getClaims(uint256 tokenId) external view returns (Claim[] memory claims) {
+        _requireDevice(tokenId);
+        uint256[] storage claimIds = _claimIdsByToken[tokenId];
+        claims = new Claim[](claimIds.length);
+        for (uint256 i = 0; i < claimIds.length; ++i) {
+            claims[i] = _claims[claimIds[i]];
+        }
     }
 
     function sellerStats(address seller) external view returns (SellerStats memory) {
@@ -263,9 +376,49 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         }
     }
 
+    function _requireClaim(uint256 claimId) private view returns (Claim storage claim) {
+        claim = _claims[claimId];
+        if (claim.status == ClaimStatus.None) revert ClaimNotFound(claimId);
+    }
+
+    function _requireResolvableClaim(uint256 claimId) private view returns (Claim storage claim, Device storage device) {
+        claim = _requireClaim(claimId);
+        if (claim.status != ClaimStatus.Pending) revert ClaimNotPending(claimId);
+        if (msg.sender == claim.claimant) revert ClaimantCannotArbitrate(claimId);
+
+        device = _devices[claim.tokenId];
+        if (msg.sender != device.primaryArbiter) {
+            if (msg.sender != device.fallbackArbiter) revert NotAssignedArbiter(claimId, msg.sender);
+            uint256 eligibleAt = claim.filedAt + FALLBACK_DELAY;
+            if (block.timestamp < eligibleAt) revert FallbackNotEligible(claimId, eligibleAt);
+        }
+    }
+
+    function _recordClaimDecision(
+        Claim storage claim,
+        Device storage device,
+        ClaimStatus status,
+        uint256 amount,
+        bytes32 decisionHash
+    ) private {
+        if (decisionHash == bytes32(0)) revert InvalidDecisionHash();
+
+        claim.status = status;
+        claim.approvedAmount = amount;
+        claim.decisionHash = decisionHash;
+        claim.resolvedBy = msg.sender;
+        claim.resolvedAt = block.timestamp;
+        device.pendingClaimId = 0;
+
+        emit ClaimResolved(claim.id, claim.tokenId, msg.sender, status, amount, decisionHash, claim.resolvedAt);
+    }
+
     function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
-        if (to != address(0) && _ownerOf(tokenId) != address(0) && _devices[tokenId].state != DeviceState.Activated) {
-            revert PassportTransferLocked(tokenId);
+        if (to != address(0) && _ownerOf(tokenId) != address(0)) {
+            Device storage device = _devices[tokenId];
+            if (device.state != DeviceState.Activated || device.pendingClaimId != 0) {
+                revert PassportTransferLocked(tokenId);
+            }
         }
         return super._update(to, tokenId, auth);
     }
