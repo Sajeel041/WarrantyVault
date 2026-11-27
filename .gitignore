@@ -1,0 +1,12 @@
+node_modules/
+
+/blockchain/artifacts/
+/blockchain/cache/
+/blockchain/coverage/
+/frontend/.next/
+/frontend/out/
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example

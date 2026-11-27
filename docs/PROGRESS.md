@@ -1,0 +1,101 @@
+# WarrantyVault progress
+
+## Current chunk
+
+Chunks 0–2 are complete. Chunk 3, WarrantyVault Contract Design, is awaiting approval.
+
+## Completed work
+
+- Created `blockchain/`, `frontend/`, and `docs/`, with `contracts/`, `scripts/`, `test/`, and `deployments/` under `blockchain/`.
+- Initialized `blockchain/` as a private CommonJS npm package. The manifest pins the five direct dependencies, and `package-lock.json` records the resolved versions for reproducible installs.
+- Added root ignore rules for local environment files, installed packages, and generated output. Environment templates and deployment manifests can be tracked.
+- Recorded the initial project layout in `docs/ARCHITECTURE.md`.
+- Configured Solidity `0.8.24`, the ethers plugin, and the `hardhat`, `localhost`, and `fuji` networks. Added `blockchain/.env.example` with an empty signing key field.
+- Started and verified the local Hardhat node on `127.0.0.1:8545`.
+- Implemented and deployed the six-decimal MockUSDC token. Its public `faucet()` gives the caller 1,000 mUSDC per request. OpenZeppelin ERC-20 handles transfers and spending approvals.
+
+## Installed toolchain
+
+| Tool or package | Version | Purpose |
+| --- | --- | --- |
+| Node.js | `24.5.0` | Runs the blockchain development tools. |
+| npm | `11.5.1` | Installs dependencies and manages the lockfile. |
+| Git for Windows | `2.47.0.windows.2` | Version control once a repository is initialized. |
+| `hardhat` | `2.26.3` | Local blockchain, Solidity compilation, and contract testing. |
+| `@nomicfoundation/hardhat-ethers` | `3.0.8` | Connects ethers to Hardhat's network and accounts. |
+| `ethers` | `6.13.5` | Reads blockchain data and builds transactions. |
+| `@openzeppelin/contracts` | `5.2.0` | Reusable Solidity building blocks for tokens and access control. |
+| `dotenv` | `16.6.1` | Loads local environment variables for scripts and configuration. |
+
+## Chunk 0 verification and troubleshooting
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd ls --depth=0` | Passed. All five packages match their exact pins. |
+| `node_modules\.bin\hardhat.cmd --version` from `blockchain/` | Passed. Hardhat reported `2.26.3`. |
+| Node.js module load | Passed. Hardhat's native EDR engine and ethers loaded on Windows. |
+| Manifest and lockfile review | Passed. The direct pins match, and package URLs use the public npm registry over HTTPS. |
+| `git check-ignore` in a temporary repository | Passed. Seven example paths were ignored and four were eligible for tracking, including `.env.example` and a deployment manifest. |
+| `git status --short --branch` in the workspace | The workspace is outside a Git repository. The managed setup restricts writes to `.git`. |
+
+The setup used `New-Item`, `npm.cmd init -y`, and `npm.cmd pkg set 'private=true' --json`. A later npm metadata edit hit a write permission error, so the manifest was updated directly. The five pins were written together and installed using one `npm.cmd install`. The first registry request was denied in the sandbox. The same install succeeded after a network-enabled retry with a temporary npm cache. A first Git ignore probe exposed Windows carriage returns in the paths passed via standard input. Passing the paths as arguments resolved the check.
+
+All setup checks passed after the retries.
+
+## Chunk 1 verification and troubleshooting
+
+| Check | Result |
+| --- | --- |
+| Load the configuration and ethers plugin with `node -e` | Passed. Verified Solidity `0.8.24`, Paris EVM target, optimizer settings, the local and Fuji chain IDs, an empty Fuji signer list, and the RPC URL override. |
+| Parse `blockchain/.env.example` with dotenv | Passed. The Fuji URL is present and the private key field is empty. |
+| Start Hardhat with `node --hostname 127.0.0.1 --port 8545` through its installed CLI | Passed. The process listened only on the loopback address. |
+| Query JSON-RPC with `Invoke-RestMethod` | Passed. `eth_chainId` returned `0x7a69` (`31337`), `eth_blockNumber` returned `0x0`, and `eth_accounts` returned 20 addresses. `eth_getBalance` confirmed 10,000 local test ETH in the first account. |
+| Connect with `ethers.JsonRpcProvider` from a separate PowerShell command | Passed. The provider reached chain `31337` at block `0` after the startup command exited. |
+
+The first configuration check failed because the sandbox restricted writes to Hardhat's Windows per-user settings directory. The same checks and node startup passed after a permission-enabled retry. Chunk 1 used the existing dependencies.
+
+## Chunk 2 verification and troubleshooting
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd exec --offline -- hardhat compile` | Passed. Solidity `0.8.24` compiled MockUSDC and its five imported sources with the Paris EVM target. |
+| `npm.cmd exec --offline -- hardhat test --no-compile test/MockUSDC.test.js` and `npm.cmd exec --offline -- hardhat test` | All six tests passed in both runs. They cover metadata and zero initial supply, repeatable faucet minting, transfers, allowances, delegated transfers, and rejected overspending. |
+| Inspect the generated artifact with `ethers.Interface` | Passed. The artifact contains deployable bytecode, the faucet and ERC-20 functions, and the `Transfer` and `Approval` events. |
+| One-off deployment with `HARDHAT_NETWORK=localhost` | Passed. Deployed bytecode matches the compiled artifact, and on-chain metadata matches the token specification. |
+| Submit local faucet, transfer, approval, and delegated transfer transactions | All four receipts succeeded. After minting 1,000 mUSDC, transferring 20, approving 12, and spending 5 from the allowance, the seller held 975 mUSDC and the buyer held 25 mUSDC. The remaining allowance was 7 mUSDC and total supply was 1,000 mUSDC. |
+| Read the live deployment from a separate ethers JSON-RPC connection | Passed. The receipt, bytecode, symbol, decimals, and total supply matched. |
+
+The default sandbox blocked creation of Hardhat's Windows compiler cache. The compile retry with access to that cache fetched Solidity `0.8.24` from Hardhat's configured compiler host and compiled successfully. Chunk 2 used the existing dependencies.
+
+### Local MockUSDC deployment
+
+| Field | Value |
+| --- | --- |
+| Network | Hardhat `localhost`, chain ID `31337` |
+| Address | `0x5FbDB2315678afecb367f032d93F642f64180aa3` |
+| Deployment transaction | `0xa191ed3f2d3f28fd6bc8d4584e330a5789e1593a1c60a2a17b08748a2c04e89c` |
+| Deployment block | `1` |
+| ABI | `blockchain/artifacts/contracts/MockUSDC.sol/MockUSDC.json` under the `abi` property |
+
+The address and sample balances belong to the current local node. Restarting it clears the deployment and its transactions. The reusable deployment scripts and manifests are planned for Chunk 9.
+
+## Known limitations
+
+- npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
+- The local deployment contains MockUSDC. The WarrantyVault contract and Fuji deployment are pending.
+
+## Pending chunks
+
+| Chunks | Scope |
+| --- | --- |
+| 3 | WarrantyVault contract design, reserve accounting, and fallback arbitration. |
+| 4–9 | Registration, activation, transfers, claims, expiry, history, comprehensive tests, local deployment, and test accounts. |
+| 10–16 | Frontend, wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
+| 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
+| 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
+
+## Next required action
+
+Approve Chunk 3. It will document WarrantyVault's contract interface, data model, lifecycle, permissions, accounting, events, and fallback arbitration rules.
+
+Suggested Chunk 2 commit once Git is available: `feat: add MockUSDC test token and faucet`.

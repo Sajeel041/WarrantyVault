@@ -1,0 +1,16 @@
+{
+  "name": "warrantyvault-blockchain",
+  "version": "1.0.0",
+  "description": "Smart contract development package for WarrantyVault",
+  "type": "commonjs",
+  "private": true,
+  "dependencies": {
+    "@openzeppelin/contracts": "5.2.0",
+    "dotenv": "16.6.1",
+    "ethers": "6.13.5"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ethers": "3.0.8",
+    "hardhat": "2.26.3"
+  }
+}
