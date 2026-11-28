@@ -1,0 +1,31 @@
+{
+  "network": "localhost",
+  "chainId": 31337,
+  "rpcUrl": "http://127.0.0.1:8545",
+  "genesisHash": "0xf1fb823791919b2cd6e959f0bb0e4687d5eb997362130f8c48e6691794e2a360",
+  "accounts": {
+    "admin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+    "seller": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    "buyer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+    "primaryArbiter": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+    "fallbackArbiter": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+    "secondBuyer": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+    "treasury": "0x976EA74026E726554dB657fA54763abd0C3a0aa9"
+  },
+  "contracts": {
+    "MockUSDC": {
+      "address": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+      "transactionHash": "0x5bb69605dd1d69894ffceec844a1c4197727e44466ef8b2ef5a73ae966731803",
+      "blockNumber": 6,
+      "codeHash": "0x2e4b99da9aef051610dd5b39cf7dfd1c2222b1dd5708f65fbda9182f8227b6fa",
+      "buildHash": "0x30c349509e715e7fe181be2efcf1d051f04e85cbd1d87c16f723e4e28a42ed31"
+    },
+    "WarrantyVault": {
+      "address": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+      "transactionHash": "0xc687bc213f0b3b4b95b000eb2fb9cfbbd68755305fecd418984406223ff45042",
+      "blockNumber": 7,
+      "codeHash": "0xe681e126f70bb20216d4cd417ee8d53def44f6ef72ce860666084fd8f926eda4",
+      "buildHash": "0x24a959b546b7cb10a26153e88f50dc2f8068171b1bed5dad273c518b764cec03"
+    }
+  }
+}

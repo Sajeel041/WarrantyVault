@@ -24,13 +24,50 @@ Hardhat reads `blockchain/.env` for an optional Fuji RPC URL override and a dedi
 
 Run `npm.cmd exec --offline -- hardhat node --hostname 127.0.0.1 --port 8545` from `blockchain/` to start the local node. JSON-RPC is the HTTP interface clients use to read the chain and submit transactions. The node holds state in memory, so restarting it resets deployments, accounts, and transactions to the initial state.
 
+### Deploy and seed the local node
+
+With the local node running, execute these commands from `blockchain/`.
+
+```powershell
+npm.cmd exec --offline -- hardhat compile
+npm.cmd exec --offline -- hardhat run --no-compile scripts/deploy.js --network localhost
+npm.cmd exec --offline -- hardhat run --no-compile scripts/seed.js --network localhost
+```
+
+`deploy.js` deploys a matched MockUSDC and WarrantyVault pair with a 2 mUSDC initial registration fee. It writes `blockchain/deployments/31337.json` with the public role addresses, deployment transaction hashes and blocks, and hashes used to identify the chain and contract builds. It also exports `frontend/contracts/31337.json` with the RPC settings, contract addresses, and their ABIs. The script checks the genesis block and deployed bytecode before reusing the pair. After a node reset or a new build, rerun deployment and seeding to regenerate both files.
+
+The first seven unlocked Hardhat accounts are the admin, seller, buyer, primary arbiter, fallback arbiter, second buyer, and treasury, in that order. `seed.js` checks their local test ETH balances, approves the seller and both arbiters, and uses the MockUSDC faucet when the seller's balance falls below the cost of one 20 mUSDC demo reserve plus the current fee. The buyer wallets use their local test ETH for gas. The treasury receives registration fees once devices are registered.
+
+### Connect MetaMask to the local node
+
+1. In the MetaMask extension on the same computer, open **All networks** from the Tokens tab, then **Manage networks** and **Add a custom network**. Save the settings below and switch to the saved network. [MetaMask network guide](https://support.metamask.com/configure/networks/how-to-add-a-custom-network-rpc/#adding-a-network-manually)
+
+   | Setting | Value |
+   | --- | --- |
+   | Network name | Hardhat Local |
+   | RPC URL | `http://127.0.0.1:8545` |
+   | Chain ID | `31337` |
+   | Currency symbol | `ETH` |
+
+2. Match the role's public address under `accounts` in `blockchain/deployments/31337.json` to the address printed by the local Hardhat node. Open the account selector and choose **Add wallet**, then **Import an account**. Paste the matching development key directly into MetaMask and confirm the displayed public address matches the manifest. Use a separate browser profile for local development. Keep Hardhat keys exclusive to this local chain and out of Git and chat. [MetaMask account import guide](https://support.metamask.io/managing-my-wallet/accounts-and-addresses/how-to-import-an-account/#import-using-a-private-key)
+
+For the node started in the background during setup, open its startup log locally with PowerShell to find the matching development account. A node started from a terminal already prints the account list there.
+
+```powershell
+$wvNodeLog = Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'warrantyvault-hardhat-*' |
+  Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'stdout.log') } |
+  Sort-Object LastWriteTime -Descending |
+  Select-Object -First 1
+if ($wvNodeLog) { notepad (Join-Path $wvNodeLog.FullName 'stdout.log') }
+```
+
 ## Demonstration payment token
 
 `MockUSDC` uses OpenZeppelin's ERC-20 implementation for balances, transfers, and allowances. The token is named Mock USD Coin, has symbol `mUSDC`, and has no monetary value. It starts with zero supply. Anyone can call the public `faucet()` to mint a fixed 1,000 mUSDC to their own address each time.
 
 Amounts on-chain are integers. With six decimals, `1 mUSDC` is `1,000,000` base units. Use `ethers.parseUnits(value, 6)` when preparing amounts for transactions and `ethers.formatUnits(amount, 6)` when displaying balances. A seller can use `approve` to set the amount a contract is allowed to spend on the seller's behalf. The approved contract can then use `transferFrom` within that allowance.
 
-Hardhat generates the token's ABI in `blockchain/artifacts/contracts/MockUSDC.sol/MockUSDC.json`. The ABI describes the functions and events clients can use with a deployed token address. The current local address and deployment receipt are recorded in `docs/PROGRESS.md`.
+Hardhat generates the token's ABI in `blockchain/artifacts/contracts/MockUSDC.sol/MockUSDC.json`. The ABI describes the functions and events clients can use with a deployed token address. The current local address and deployment transaction are recorded in `blockchain/deployments/31337.json`.
 
 ## WarrantyVault contract design
 

@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–8 are complete. Chunk 9, Local Deployment and Test Account Setup, is awaiting approval.
+Chunks 0–9 are complete. Chunk 10, Frontend Initialization, is awaiting approval.
 
 ## Completed work
 
@@ -19,6 +19,7 @@ Chunks 0–8 are complete. Chunk 9, Local Deployment and Test Account Setup, is 
 - Implemented owner claim filing, claim history, the pending-claim transfer lock, and assigned-arbiter settlement with a seven-day fallback window.
 - Implemented expired reserve withdrawals to the original seller and append-only repair history from assigned arbiters. Claim payouts, cancellation refunds, and expiry refunds share reserve debit logic for the device, vault, and seller totals.
 - Verified the contract requirements with a forced Solidity build and 68 passing tests. Added regression checks for cross-seller reserve isolation and rollback when an ERC-20 reports a failed transfer.
+- Deployed the two-contract demo to the standalone local node, published the manifest and frontend ABIs, and seeded the seller and arbiter roles.
 
 ## Installed toolchain
 
@@ -73,7 +74,7 @@ The first configuration check failed because the sandbox restricted writes to Ha
 
 The default sandbox blocked creation of Hardhat's Windows compiler cache. The compile retry with access to that cache fetched Solidity `0.8.24` from Hardhat's configured compiler host and compiled successfully. Chunk 2 used the existing dependencies.
 
-### Local MockUSDC deployment
+### Chunk 2 standalone MockUSDC deployment
 
 | Field | Value |
 | --- | --- |
@@ -83,7 +84,7 @@ The default sandbox blocked creation of Hardhat's Windows compiler cache. The co
 | Deployment block | `1` |
 | ABI | `blockchain/artifacts/contracts/MockUSDC.sol/MockUSDC.json` under the `abi` property |
 
-The address and sample balances belong to the current local node. Restarting it clears the deployment and its transactions. The reusable deployment scripts and manifests are planned for Chunk 9.
+This early token deployment and its sample balances belong to the local node session used in Chunk 2. The frontend export contains the paired deployment documented in Chunk 9.
 
 ## Chunk 3 design verification
 
@@ -160,22 +161,40 @@ The lifecycle test funded 20 mUSDC, paid 12 mUSDC to the claimant, recorded the 
 
 The tracked working files and reachable Git history passed a check for PEM private keys and populated private-key assignments. Private environment files and compiler artifacts are excluded by `.gitignore`. Test fixtures use fictional device commitments and document hashes.
 
+## Chunk 9 local deployment and test account setup
+
+| Contract | Local address | Deployment block |
+| --- | --- | ---: |
+| MockUSDC | `0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512` | 6 |
+| WarrantyVault | `0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0` | 7 |
+
+The two contracts are live on `localhost`, chain ID `31337`, at `http://127.0.0.1:8545`. The manifest identifies both deployment transactions and all seven public account addresses. The frontend export has the same addresses and the compiled ABIs. The seller holds 1,000 mUSDC, the primary and fallback arbiters are approved, and the registration fee is 2 mUSDC. All seven roles have local test ETH. The treasury and both buyers start with zero mUSDC on this deployment.
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd exec --offline -- hardhat compile` and `npm.cmd exec --offline -- hardhat test --no-compile --network hardhat` | Compilation artifacts were current and all 68 tests passed. |
+| Run `scripts/deploy.js` and `scripts/seed.js` with `--network localhost` | Both contracts deployed, the seller was funded, and all expected roles were configured. |
+| Run both scripts with `--network hardhat` and try seeding without a manifest | The scripts rejected the wrong network and seeding required a current manifest. |
+| Repeat deployment and seeding on the running node | The manifest and ABI export matched byte for byte, and the chain remained at block 11. |
+| Compare the manifest and frontend export to the local RPC and Hardhat artifacts | Deployment receipts, runtime code hashes, ABI contents, fees, role approvals, and balances matched. Calls using the frontend export read both contracts successfully. |
+
+Chunk 9 used the existing dependencies. [Local wallet setup](ARCHITECTURE.md#connect-metamask-to-the-local-node) explains how to configure MetaMask and import only a Hardhat development account.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
-- The full lifecycle is implemented and tested in-process. Standalone local deployment and Fuji deployment are pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
+- The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. Fuji deployment is pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 9 | Standalone local deployment, deployment manifests and ABIs, and test account setup. |
 | 10–16 | Frontend, wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 9. It will add deployment and seed scripts, deploy MockUSDC and WarrantyVault to the persistent local node, save deployment addresses and ABIs, and set up funded development accounts and roles.
+Approve Chunk 10. It will initialize the Next.js, TypeScript, and Tailwind frontend and build its shared layout, navigation, and responsive landing page.
 
-Suggested Chunk 8 commit message `test: verify warranty reserve isolation and transfer rollback`.
+Suggested Chunk 9 commit message `feat: deploy and seed WarrantyVault on local Hardhat`.
