@@ -16,9 +16,3 @@ export const workspaces = {
     description: "Manage seller and arbiter approvals and set the registration fee.",
   },
 } as const;
-
-export type WorkspaceRole = keyof typeof workspaces;
-
-export function isWorkspaceRole(role: string): role is WorkspaceRole {
-  return Object.hasOwn(workspaces, role);
-}

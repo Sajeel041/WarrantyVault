@@ -12,7 +12,7 @@ The project will use a local Hardhat chain for development and end-to-end testin
 
 ## Frontend structure
 
-The Next.js App Router serves the landing page, public passport verification, seller and owner dashboards, and entry pages for the arbiter and admin dashboards. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
+The Next.js App Router serves the landing page, public passport verification, and dedicated seller, owner, arbiter, and admin dashboards. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
 
 | Path | Purpose |
 | --- | --- |
@@ -59,6 +59,14 @@ The registration form shows the reserve, fee, and total funding. It checks selle
 `/owner` discovers passport IDs from incoming ERC-721 `Transfer` events and checks each current holder at the same block. It reads claim and repair histories for the connected wallet's passports. Remaining days, claim eligibility, and transfer availability reflect the latest observed block. The browser hashes a selected claim evidence file and sends its hash and the requested amount in `fileClaim`.
 
 Owners transfer via `safeTransferFrom` after first-sale activation and once any pending claim is resolved. The contract enforces those restrictions. The same passport, original dates, remaining reserve, and history pass to the recipient. The workspace tracks transaction receipts and refreshes ownership and coverage after confirmation.
+
+### Arbiter and admin dashboards
+
+`/arbiter` uses original `DeviceRegistered` assignments and reads pending claims and repair histories at a single block. Primary arbiters can decide eligible claims immediately. Fallback arbiters use the contract's seven-day delay, measured from the claim filing block timestamp. A change to current arbiter approval affects new assignments. Existing assignments follow the original contract rules.
+
+Assigned arbiters can compare local copies of claim evidence, terms, and inspection documents against the on-chain SHA-256 hashes. Matching text is previewed in the browser, and supported PDFs and images can open locally. The browser hashes decision notes, rejection reasons, and repair documents before signing transactions. Chunk 16 adds secure evidence upload, storage, and access control.
+
+`/admin` reads contract ownership, the current fee, the treasury token balance, locked reserves, and registration, claim, and approval events. The contract owner can approve or disable a seller or arbiter for future registrations and assignments, and update the fee. The controls follow the connected role, and the contract enforces `onlyOwner` on each write.
 
 ## Blockchain development networks
 

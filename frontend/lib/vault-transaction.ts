@@ -18,6 +18,15 @@ const contractErrors: Record<string, string> = {
   PassportTransferLocked: "Transfers unlock after activation and once pending claims are resolved.",
   ERC721IncorrectOwner: "This account no longer owns the passport. Refresh and check its current holder.",
   ERC721InvalidReceiver: "The recipient wallet could not receive this passport.",
+  OwnableUnauthorizedAccount: "Connect the contract owner to change approvals and fees.",
+  ClaimNotPending: "This claim was already resolved. Refresh to see the decision.",
+  ClaimantCannotArbitrate: "A different assigned arbiter must decide a claim you filed.",
+  NotAssignedArbiter: "An assigned arbiter must decide this claim.",
+  FallbackNotEligible: "The fallback waiting period is still in effect at the latest block.",
+  InvalidPayoutAmount: "Enter a positive payout within the requested amount and remaining reserve.",
+  PassportCancelled: "This registration was cancelled. Its repair history is archived.",
+  NotServiceArbiter: "An assigned arbiter must record this repair.",
+  OwnerCannotRecordService: "A different assigned arbiter must record repairs on a device you own.",
 };
 
 export async function sendVaultTransaction(send: () => Promise<{ hash: string }>) {

@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–14 are complete. Chunk 15, Arbiter and Admin Dashboards, is next.
+Chunks 0–15 are complete. Chunk 16, Off-chain Evidence Management, is awaiting approval.
 
 ## Completed work
 
@@ -25,6 +25,7 @@ Chunks 0–14 are complete. Chunk 15, Arbiter and Admin Dashboards, is next.
 - Built the seller dashboard for funded registration, first-sale activation, unsold cancellation, eligible reserve withdrawal, and live seller statistics.
 - Added wallet-free public passport verification with on-chain claims and repair history, coverage limits, and QR codes.
 - Built the owner dashboard with wallet-specific passports, claim submission, repair history, and resale transfers.
+- Completed the arbiter and admin dashboards for assigned claims, repair records, approvals, and fee configuration.
 
 ## Installed toolchain
 
@@ -269,6 +270,21 @@ The `/owner` dashboard lists the connected wallet's current passports. It displa
 
 The tests ran against an isolated Hardhat node. Evidence stays with the person who selected it until the supporting document workflow is built in Chunk 16.
 
+## Chunk 15 arbiter and admin dashboards
+
+The `/arbiter` dashboard shows assigned passports and pending claims, including the requested amount and the remaining reserve. Assigned arbiters can verify local copies of supporting documents against the on-chain hashes. The dashboard previews matching text and offers local viewing for supported PDF and image files. Eligible arbiters can approve a payout, reject a claim with a hashed reason, and add a repair record. The fallback eligibility time comes from the contract.
+
+The `/admin` dashboard shows locked reserves, treasury balance, registration and claim counts, and current seller and arbiter approvals. The contract owner can approve or disable accounts for future registrations and assignments and set the registration fee.
+
+| Check | Result |
+| --- | --- |
+| TypeScript and production build | Passed. The build includes dedicated `/admin` and `/arbiter` routes. No dependencies were added. |
+| Arbiter browser workflow | Verified matching evidence and terms, a mismatch, an excessive payout check, a 5 mUSDC payout, a new repair record, and rejection with a reason hash. The two reserves held 35 mUSDC after the payout. |
+| Admin browser workflow | Verified seller approval and disablement, arbiter disablement and reapproval, fees of 0 and 3.25 mUSDC, and on-chain statistics. Checked both dashboards at desktop and mobile widths. |
+| Contract permissions | Verified on the isolated node that an unauthorized wallet could not change roles, set fees, settle claims, or record service. The fallback arbiter was blocked before seven days and could act after the deadline on an existing assignment despite revocation for future assignments. All 68 contract tests passed. |
+
+Chunk 16 adds secure upload, private storage and access control, and server-side device commitments. The current evidence review uses files the arbiter already has from the buyer or seller.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
@@ -279,12 +295,12 @@ The tests ran against an isolated Hardhat node. Evidence stays with the person w
 
 | Chunks | Scope |
 | --- | --- |
-| 15–16 | Arbiter and admin dashboards, followed by off-chain evidence management. |
+| 16 | Off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Proceed with the approved Chunk 15 to add assigned claim review, repair records, role authorization, and fee settings.
+Approve Chunk 16 to add secure evidence upload and retrieval, private access controls, and server-side device commitments.
 
-Suggested Chunk 14 commit message `feat: add the warranty owner dashboard`.
+Suggested Chunk 15 commit message `feat: add warranty arbiter and admin dashboards`.

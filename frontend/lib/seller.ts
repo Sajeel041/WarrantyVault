@@ -1,6 +1,7 @@
 import { EventLog } from "ethers";
 import { withVaultSnapshot } from "@/lib/blockchain";
 import { readPassport } from "@/lib/passport";
+import { currentApprovals } from "@/lib/role-approvals";
 
 type SellerStats = {
   registeredCount: bigint;
@@ -26,13 +27,9 @@ export async function readSellerDashboard(address: string) {
       vault.queryFilter(vault.filters.ArbiterApprovalSet(), fromBlock, block.number),
     ]);
 
-    const arbiterApprovals = new Map<string, boolean>();
-    for (const event of approvals) {
-      if (event instanceof EventLog) arbiterApprovals.set(event.args.arbiter, event.args.approved);
-    }
-    const approvedArbiters = [...arbiterApprovals]
-      .filter(([arbiter, permitted]) => permitted && arbiter !== address)
-      .map(([arbiter]) => arbiter);
+    const approvedArbiters = currentApprovals(approvals, "arbiter")
+      .filter((arbiter) => arbiter.enabled && arbiter.address !== address)
+      .map((arbiter) => arbiter.address);
 
     const ids = registrations.filter((event) => event instanceof EventLog).map((event) => BigInt(event.args.tokenId));
     const passports = await Promise.all(ids.reverse().map((id) => readPassport(vault, id, block.number)));
