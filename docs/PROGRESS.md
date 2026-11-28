@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–6 are complete. Chunk 7, Warranty Expiry, Reserve Refunds and History, is awaiting approval.
+Chunks 0–8 are complete. Chunk 9, Local Deployment and Test Account Setup, is awaiting approval.
 
 ## Completed work
 
@@ -17,6 +17,8 @@ Chunks 0–6 are complete. Chunk 7, Warranty Expiry, Reserve Refunds and History
 - Implemented funded passport registration in `blockchain/contracts/WarrantyVault.sol`. Admins manage seller and arbiter approvals and the fee. An approved seller pays the reserve and fee in one registration transaction, and receives an ERC-721 passport with publicly readable registration details.
 - Implemented first-sale warranty activation, the pre-activation transfer lock, resale with the original dates and reserve, and cancellation of unsold registrations with a reserve refund.
 - Implemented owner claim filing, claim history, the pending-claim transfer lock, and assigned-arbiter settlement with a seven-day fallback window.
+- Implemented expired reserve withdrawals to the original seller and append-only repair history from assigned arbiters. Claim payouts, cancellation refunds, and expiry refunds share reserve debit logic for the device, vault, and seller totals.
+- Verified the contract requirements with a forced Solidity build and 68 passing tests. Added regression checks for cross-seller reserve isolation and rollback when an ERC-20 reports a failed transfer.
 
 ## Installed toolchain
 
@@ -129,22 +131,51 @@ The payout test requested 15 mUSDC against a 20 mUSDC reserve. The assigned prim
 
 The tests verified owner-only filing, one pending claim per device, the transfer lock, payout limits, and arbiter authorization. The fallback was blocked one second before eligibility and could decide at exactly seven days. A timely claim stayed pending after expiry and could still be settled by the primary a year later. Chunk 6 used the existing dependencies and tested on Hardhat's in-process network.
 
+## Chunk 7 expiry, refund, and history verification
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd exec --offline -- hardhat compile` | Passed. Recompiled `WarrantyVault.sol` with Solidity `0.8.24` and the Paris EVM target. |
+| `npm.cmd exec --offline -- hardhat test --network hardhat` | All 61 tests passed, including 11 new expiry, refund, and repair history tests. |
+| Compile the documented interface and compare it with the contract ABI | Passed. Checked all 34 documented functions, 13 events, and the constructor, including the inherited ERC-721 entries. |
+
+The lifecycle test funded 20 mUSDC, paid 12 mUSDC to the claimant, recorded the repair, and transferred the passport to a second buyer. At expiry the original seller withdrew the remaining 8 mUSDC. The buyer retained the passport and its claim and repair history. Seller statistics recorded 20 mUSDC funded, 12 paid to the claimant, 8 returned, and zero locked. Refunding one device left a separate 30 mUSDC reserve fully backed.
+
+`block.timestamp` is the chain's block time in seconds since the Unix epoch. Hardhat tests set the next block time to check that withdrawal fails one second before expiry and succeeds at the exact deadline when the reserve is positive and no claim is pending. Other tests checked the original seller restriction, prevention of a repeat refund, and the pending-claim lock after expiry. Service tests verified both assigned arbiters can append records, recorded hashes and timestamps remain readable, and the current owner cannot authenticate their own repair. Chunk 7 used the existing dependencies and Hardhat's in-process network.
+
+## Chunk 8 comprehensive contract verification
+
+`npm.cmd exec --offline -- hardhat compile --force` rebuilt all 27 Solidity sources with Solidity `0.8.24` and the Paris target. `npm.cmd exec --offline -- hardhat test --network hardhat` passed all 68 tests using the existing dependencies.
+
+| Test group | Passing | Requirements verified |
+| --- | --- | --- |
+| MockUSDC | 6 | Token metadata and units, test faucet, transfers, approved spending, and insufficient balance or allowance. |
+| Registration and permissions | 13 | Admin and seller permissions, approved distinct arbiters, full reserve deposits and separate fees, duplicate commitments, invalid registration data, fee caps, public passport reads, and incomplete funding rollback. |
+| Activation, resale, and cancellation | 12 | First-sale start and expiry, original seller authorization, one-time activation, safe delivery and rollback, pre-activation transfer lock, resale with the original dates and reserve, and unsold cancellation with refund and archived commitment. |
+| Claims and arbitration | 19 | Current-owner filing, expiry and pending-claim limits, authorized primary and delayed fallback, payout limits, one-time decisions, rejection, transfer lock, post-claim resale, and settlement of timely claims after expiry. |
+| Expiry refunds and repair records | 11 | Exact expiry boundary, original seller restriction, pending-claim withdrawal lock, one-time refunds, independent device reserves, seller totals, and append-only history from assigned arbiters. |
+| Reserve isolation and failed transfers | 7 | Duplicate registration across sellers, simultaneous claims with separate reserves and seller ledgers, direct transfers outside coverage, and rollback of failed fee, payout, cancellation, and expiry refund transfers. |
+
+`blockchain/contracts/test/TransferRejectingMockUSDC.sol` is a test fixture that can return `false` from an ERC-20 transfer. `blockchain/test/WarrantyVault.accounting.test.js` uses it to verify `SafeERC20` reverts on failure, preserving the relevant balances, allowances, NFT ownership, claim status, and seller totals. Retrying each operation after transfers resume succeeds. The fixture directory was created with PowerShell after the patch tool could not create it. Compilation and all test groups passed.
+
+The tracked working files and reachable Git history passed a check for PEM private keys and populated private-key assignments. Private environment files and compiler artifacts are excluded by `.gitignore`. Test fixtures use fictional device commitments and document hashes.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
-- Withdrawal after expiry, repair service records, and Fuji deployment are pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
+- The full lifecycle is implemented and tested in-process. Standalone local deployment and Fuji deployment are pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 7–9 | Expiry, reserve refunds, repair history, comprehensive tests, local deployment, and test accounts. |
+| 9 | Standalone local deployment, deployment manifests and ABIs, and test account setup. |
 | 10–16 | Frontend, wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 7. It will implement and test seller withdrawal of unused coverage after expiry, the withdrawal lock for pending claims, and append-only repair history.
+Approve Chunk 9. It will add deployment and seed scripts, deploy MockUSDC and WarrantyVault to the persistent local node, save deployment addresses and ABIs, and set up funded development accounts and roles.
 
-Suggested Chunk 6 commit message `feat: settle WarrantyVault claims from funded reserves`.
+Suggested Chunk 8 commit message `test: verify warranty reserve isolation and transfer rollback`.

@@ -811,4 +811,241 @@ describe("WarrantyVault", function () {
       await assert.rejects(vault.getClaims(2n), /PassportNotFound/);
     });
   });
+
+  describe("reserve refunds and repair history", function () {
+    const payout = ethers.parseUnits("12", 6);
+    const evidenceHash = ethers.id("refund-test-evidence");
+    const decisionHash = ethers.id("refund-test-decision");
+    const repairHash = ethers.id("sample-repair-report");
+
+    beforeEach(async function () {
+      await fundSeller();
+      await (await vault.connect(seller).registerDevice(registration)).wait();
+    });
+
+    async function mineAt(timestamp) {
+      await ethers.provider.send("evm_setNextBlockTimestamp", [Number(timestamp)]);
+      await ethers.provider.send("evm_mine", []);
+    }
+
+    describe("expired reserve withdrawals", function () {
+      beforeEach(async function () {
+        await (await vault.connect(seller).startWarranty(1n, buyer.address)).wait();
+      });
+
+      it("blocks withdrawal one second before expiry", async function () {
+        const { device } = await vault.getPassport(1n);
+        await ethers.provider.send("evm_setNextBlockTimestamp", [Number(device.expiresAt - 1n)]);
+        await assert.rejects(
+          vault.connect(seller).withdrawReserve(1n, { gasLimit: 500_000n }),
+          /WarrantyNotExpired/,
+        );
+        assert.equal((await vault.getPassport(1n)).device.reserveRemaining, reserve);
+        assert.equal(await token.balanceOf(vaultAddress), reserve);
+      });
+
+      it("returns the unused reserve at the exact expiry and preserves the resold passport and history", async function () {
+        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, payout)).wait();
+        await (await vault.connect(primaryArbiter).approveClaim(1n, payout, decisionHash)).wait();
+        assert.equal((await vault.getHistory(1n)).length, 0);
+        await (await vault.connect(primaryArbiter).addServiceRecord(1n, repairHash)).wait();
+        await (await vault.connect(buyer).transferFrom(buyer.address, resaleBuyer.address, 1n)).wait();
+
+        const { device } = await vault.getPassport(1n);
+        const [claimBefore] = await vault.getClaims(1n);
+        const [repairBefore] = await vault.getHistory(1n);
+        const sellerBalance = await token.balanceOf(seller.address);
+        await ethers.provider.send("evm_setNextBlockTimestamp", [Number(device.expiresAt)]);
+        const receipt = await (await vault.connect(seller).withdrawReserve(1n, { gasLimit: 500_000n })).wait();
+        const block = await ethers.provider.getBlock(receipt.blockNumber);
+        const event = receipt.logs.find(
+          (log) => log.address === vaultAddress && log.fragment?.name === "ReserveWithdrawn",
+        );
+        assert.ok(event);
+        assert.equal(event.args.tokenId, 1n);
+        assert.equal(event.args.seller, seller.address);
+        assert.equal(event.args.amount, reserve - payout);
+        assert.equal(BigInt(block.timestamp), device.expiresAt);
+
+        assert.equal(await token.balanceOf(seller.address), sellerBalance + reserve - payout);
+        assert.equal(await token.balanceOf(buyer.address), payout);
+        assert.equal(await token.balanceOf(treasury.address), initialFee);
+        assert.equal(await token.balanceOf(vaultAddress), 0n);
+        assert.equal(await vault.totalReserved(), 0n);
+
+        const expired = await vault.getPassport(1n);
+        assert.equal(expired.currentOwner, resaleBuyer.address);
+        assert.equal(await vault.ownerOf(1n), resaleBuyer.address);
+        assert.equal(expired.coverageStatus, 3n); // Expired
+        assert.equal(expired.device.activatedAt, device.activatedAt);
+        assert.equal(expired.device.expiresAt, device.expiresAt);
+        assert.equal(expired.device.initialReserve, reserve);
+        assert.equal(expired.device.reserveRemaining, 0n);
+        assert.deepEqual(Array.from((await vault.getClaims(1n))[0]), Array.from(claimBefore));
+        assert.deepEqual(Array.from((await vault.getHistory(1n))[0]), Array.from(repairBefore));
+
+        const stats = await vault.sellerStats(seller.address);
+        assert.equal(stats.registeredCount, 1n);
+        assert.equal(stats.activatedCount, 1n);
+        assert.equal(stats.cancelledCount, 0n);
+        assert.equal(stats.reserveFunded, reserve);
+        assert.equal(stats.reserveLocked, 0n);
+        assert.equal(stats.paidToClaimants, payout);
+        assert.equal(stats.returnedToSeller, reserve - payout);
+        await assert.rejects(vault.connect(seller).withdrawReserve(1n), /NoReserveRemaining/);
+      });
+
+      it("allows only the original seller to withdraw even if their approval has been revoked", async function () {
+        await (await vault.setSeller(seller.address, false)).wait();
+        await (await vault.setSeller(outsider.address, true)).wait();
+        const { device } = await vault.getPassport(1n);
+        await mineAt(device.expiresAt);
+
+        await assert.rejects(vault.withdrawReserve(1n), /NotRegistrationSeller/);
+        await assert.rejects(vault.connect(buyer).withdrawReserve(1n), /NotRegistrationSeller/);
+        await assert.rejects(vault.connect(outsider).withdrawReserve(1n), /NotRegistrationSeller/);
+        assert.equal(await vault.totalReserved(), reserve);
+
+        const sellerBalance = await token.balanceOf(seller.address);
+        await (await vault.connect(seller).withdrawReserve(1n)).wait();
+        assert.equal(await token.balanceOf(seller.address), sellerBalance + reserve);
+      });
+
+      it("keeps an expired reserve locked until the pending claim is resolved", async function () {
+        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, payout)).wait();
+        const { device } = await vault.getPassport(1n);
+        await mineAt(device.expiresAt);
+
+        await assert.rejects(vault.connect(seller).withdrawReserve(1n), /ClaimAlreadyPending/);
+        assert.equal(await token.balanceOf(vaultAddress), reserve);
+        assert.equal(await vault.totalReserved(), reserve);
+        assert.equal((await vault.getPassport(1n)).device.pendingClaimId, 1n);
+
+        await (await vault.connect(primaryArbiter).rejectClaim(1n, decisionHash)).wait();
+        const sellerBalance = await token.balanceOf(seller.address);
+        await (await vault.connect(seller).withdrawReserve(1n)).wait();
+        assert.equal(await token.balanceOf(seller.address), sellerBalance + reserve);
+        assert.equal(await token.balanceOf(buyer.address), 0n);
+        assert.equal((await vault.getClaim(1n)).status, 3n); // Rejected
+      });
+
+      it("rejects a withdrawal after the reserve has been exhausted by a claim", async function () {
+        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, reserve)).wait();
+        await (await vault.connect(primaryArbiter).approveClaim(1n, reserve, decisionHash)).wait();
+        const { device } = await vault.getPassport(1n);
+        await mineAt(device.expiresAt);
+
+        await assert.rejects(vault.connect(seller).withdrawReserve(1n), /NoReserveRemaining/);
+        assert.equal((await vault.sellerStats(seller.address)).returnedToSeller, 0n);
+      });
+
+      it("keeps a second device's reserve fully backed when the first expires and is refunded", async function () {
+        const secondReserve = ethers.parseUnits("30", 6);
+        await fundSeller(secondReserve + initialFee);
+        const sellerVault = vault.connect(seller);
+        await (
+          await sellerVault.registerDevice({
+            ...registration,
+            imeiCommitment: ethers.id("second-refund-device"),
+            warrantyDurationSeconds: 2n * warrantyDurationSeconds,
+            reserve: secondReserve,
+          })
+        ).wait();
+        await (await sellerVault.startWarranty(2n, resaleBuyer.address)).wait();
+        const { device } = await vault.getPassport(1n);
+        await mineAt(device.expiresAt);
+        await (await sellerVault.withdrawReserve(1n)).wait();
+
+        const second = await vault.getPassport(2n);
+        assert.equal(second.coverageStatus, 1n); // Active
+        assert.equal(second.device.reserveRemaining, secondReserve);
+        assert.equal(await token.balanceOf(vaultAddress), secondReserve);
+        assert.equal(await vault.totalReserved(), secondReserve);
+        const stats = await vault.sellerStats(seller.address);
+        assert.equal(stats.reserveFunded, reserve + secondReserve);
+        assert.equal(stats.reserveLocked, secondReserve);
+        assert.equal(stats.returnedToSeller, reserve);
+      });
+    });
+
+    it("rejects expired-reserve withdrawal on unsold, cancelled, or unknown passports", async function () {
+      const sellerVault = vault.connect(seller);
+      await assert.rejects(sellerVault.withdrawReserve(1n), /DeviceNotActivated/);
+      await (await sellerVault.cancelRegistration(1n)).wait();
+      await assert.rejects(sellerVault.withdrawReserve(1n), /DeviceNotActivated/);
+      await assert.rejects(sellerVault.withdrawReserve(2n), /PassportNotFound/);
+    });
+
+    describe("service records", function () {
+      it("appends records in order from both assigned arbiters before sale and after expiry", async function () {
+        assert.equal((await vault.getHistory(1n)).length, 0);
+        const first = await (await vault.connect(fallbackArbiter).addServiceRecord(1n, repairHash)).wait();
+        await (await vault.connect(seller).startWarranty(1n, buyer.address)).wait();
+        await (await vault.setArbiter(primaryArbiter.address, false)).wait();
+        const { device } = await vault.getPassport(1n);
+        await mineAt(device.expiresAt);
+        const secondHash = ethers.id("sample-follow-up-repair");
+        const second = await (await vault.connect(primaryArbiter).addServiceRecord(1n, secondHash)).wait();
+
+        const history = await vault.connect(outsider).getHistory(1n);
+        assert.equal(history.length, 2);
+        const expected = [
+          { receipt: first, hash: repairHash, arbiter: fallbackArbiter.address },
+          { receipt: second, hash: secondHash, arbiter: primaryArbiter.address },
+        ];
+        for (const [index, record] of expected.entries()) {
+          const block = await ethers.provider.getBlock(record.receipt.blockNumber);
+          const event = record.receipt.logs.find(
+            (log) => log.address === vaultAddress && log.fragment?.name === "ServiceRecordAdded",
+          );
+          assert.ok(event);
+          assert.equal(event.args.tokenId, 1n);
+          assert.equal(event.args.recordIndex, BigInt(index));
+          assert.equal(event.args.recordHash, record.hash);
+          assert.equal(event.args.arbiter, record.arbiter);
+          assert.equal(event.args.recordedAt, BigInt(block.timestamp));
+          assert.equal(history[index].recordHash, record.hash);
+          assert.equal(history[index].arbiter, record.arbiter);
+          assert.equal(history[index].recordedAt, BigInt(block.timestamp));
+        }
+        assert.ok(history[1].recordedAt > history[0].recordedAt);
+        assert.equal(await vault.totalReserved(), reserve);
+      });
+
+      it("requires an assigned arbiter and a nonzero document hash", async function () {
+        await (await vault.setArbiter(outsider.address, true)).wait();
+        await assert.rejects(vault.connect(outsider).addServiceRecord(1n, repairHash), /NotServiceArbiter/);
+        await assert.rejects(vault.addServiceRecord(1n, repairHash), /NotServiceArbiter/);
+        await assert.rejects(
+          vault.connect(primaryArbiter).addServiceRecord(1n, ethers.ZeroHash),
+          /InvalidServiceRecordHash/,
+        );
+        assert.equal((await vault.getHistory(1n)).length, 0);
+      });
+
+      it("prevents an assigned arbiter from authenticating a repair on their own passport", async function () {
+        await (await vault.connect(seller).startWarranty(1n, primaryArbiter.address)).wait();
+        await assert.rejects(
+          vault.connect(primaryArbiter).addServiceRecord(1n, repairHash),
+          /OwnerCannotRecordService/,
+        );
+        await (await vault.connect(fallbackArbiter).addServiceRecord(1n, repairHash)).wait();
+        const [record] = await vault.getHistory(1n);
+        assert.equal(record.arbiter, fallbackArbiter.address);
+      });
+
+      it("preserves archived service records and rejects new records on cancelled or unknown passports", async function () {
+        const arbiterVault = vault.connect(primaryArbiter);
+        await (await arbiterVault.addServiceRecord(1n, repairHash)).wait();
+        await (await vault.connect(seller).cancelRegistration(1n)).wait();
+
+        await assert.rejects(arbiterVault.addServiceRecord(1n, repairHash), /PassportCancelled/);
+        await assert.rejects(arbiterVault.addServiceRecord(2n, repairHash), /PassportNotFound/);
+        await assert.rejects(vault.getHistory(2n), /PassportNotFound/);
+        const history = await vault.getHistory(1n);
+        assert.equal(history.length, 1);
+        assert.equal(history[0].recordHash, repairHash);
+      });
+    });
+  });
 });

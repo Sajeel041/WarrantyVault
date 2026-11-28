@@ -63,6 +63,12 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         uint256 resolvedAt;
     }
 
+    struct ServiceRecord {
+        bytes32 recordHash;
+        address arbiter;
+        uint256 recordedAt;
+    }
+
     struct SellerStats {
         uint256 registeredCount;
         uint256 activatedCount;
@@ -101,6 +107,12 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     error FallbackNotEligible(uint256 claimId, uint256 eligibleAt);
     error InvalidDecisionHash();
     error InvalidPayoutAmount(uint256 amount, uint256 requestedAmount, uint256 reserveRemaining);
+    error WarrantyNotExpired(uint256 tokenId, uint256 expiresAt);
+    error NoReserveRemaining(uint256 tokenId);
+    error PassportCancelled(uint256 tokenId);
+    error NotServiceArbiter(uint256 tokenId, address caller);
+    error OwnerCannotRecordService(uint256 tokenId);
+    error InvalidServiceRecordHash();
 
     event SellerApprovalSet(address indexed seller, bool approved);
     event ArbiterApprovalSet(address indexed arbiter, bool approved);
@@ -133,6 +145,14 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         bytes32 decisionHash,
         uint256 resolvedAt
     );
+    event ServiceRecordAdded(
+        uint256 indexed tokenId,
+        uint256 indexed recordIndex,
+        address indexed arbiter,
+        bytes32 recordHash,
+        uint256 recordedAt
+    );
+    event ReserveWithdrawn(uint256 indexed tokenId, address indexed seller, uint256 amount);
 
     uint256 public constant FALLBACK_DELAY = 7 days;
     IERC20 public immutable paymentToken;
@@ -149,6 +169,7 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     mapping(uint256 => Device) private _devices;
     mapping(uint256 => Claim) private _claims;
     mapping(uint256 => uint256[]) private _claimIdsByToken;
+    mapping(uint256 => ServiceRecord[]) private _serviceRecords;
     mapping(address => SellerStats) private _sellerStats;
 
     constructor(address initialOwner, IERC20 paymentToken_, address feeRecipient_, uint256 initialFee)
@@ -267,17 +288,32 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         uint256 refund = device.reserveRemaining;
 
         device.state = DeviceState.Cancelled;
-        device.reserveRemaining = 0;
-        totalReserved -= refund;
-
-        SellerStats storage stats = _sellerStats[seller];
+        SellerStats storage stats = _debitReserve(device, refund);
         stats.cancelledCount += 1;
-        stats.reserveLocked -= refund;
         stats.returnedToSeller += refund;
 
         _burn(tokenId);
         paymentToken.safeTransfer(seller, refund);
         emit RegistrationCancelled(tokenId, seller, refund);
+    }
+
+    /// @notice Returns the unused reserve of an expired warranty to its original seller.
+    function withdrawReserve(uint256 tokenId) external nonReentrant {
+        Device storage device = _requireDevice(tokenId);
+        address seller = device.seller;
+        if (msg.sender != seller) revert NotRegistrationSeller(tokenId, msg.sender);
+        if (device.state != DeviceState.Activated) revert DeviceNotActivated(tokenId);
+        if (block.timestamp < device.expiresAt) revert WarrantyNotExpired(tokenId, device.expiresAt);
+        if (device.pendingClaimId != 0) revert ClaimAlreadyPending(tokenId, device.pendingClaimId);
+
+        uint256 refund = device.reserveRemaining;
+        if (refund == 0) revert NoReserveRemaining(tokenId);
+
+        SellerStats storage stats = _debitReserve(device, refund);
+        stats.returnedToSeller += refund;
+
+        paymentToken.safeTransfer(seller, refund);
+        emit ReserveWithdrawn(tokenId, seller, refund);
     }
 
     /// @notice Opens a claim against an activated passport's available reserve.
@@ -315,11 +351,7 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         }
 
         _recordClaimDecision(claim, device, ClaimStatus.Approved, amount, decisionHash);
-        device.reserveRemaining -= amount;
-        totalReserved -= amount;
-
-        SellerStats storage stats = _sellerStats[device.seller];
-        stats.reserveLocked -= amount;
+        SellerStats storage stats = _debitReserve(device, amount);
         stats.paidToClaimants += amount;
 
         paymentToken.safeTransfer(claim.claimant, amount);
@@ -329,6 +361,26 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     function rejectClaim(uint256 claimId, bytes32 reasonHash) external {
         (Claim storage claim, Device storage device) = _requireResolvableClaim(claimId);
         _recordClaimDecision(claim, device, ClaimStatus.Rejected, 0, reasonHash);
+    }
+
+    /// @notice Appends a repair record authenticated by an assigned arbiter.
+    function addServiceRecord(uint256 tokenId, bytes32 recordHash) external {
+        Device storage device = _requireDevice(tokenId);
+        if (device.state == DeviceState.Cancelled) revert PassportCancelled(tokenId);
+
+        address arbiter = msg.sender;
+        if (arbiter != device.primaryArbiter && arbiter != device.fallbackArbiter) {
+            revert NotServiceArbiter(tokenId, arbiter);
+        }
+        if (_ownerOf(tokenId) == arbiter) revert OwnerCannotRecordService(tokenId);
+        if (recordHash == bytes32(0)) revert InvalidServiceRecordHash();
+
+        ServiceRecord[] storage records = _serviceRecords[tokenId];
+        uint256 recordIndex = records.length;
+        uint256 recordedAt = block.timestamp;
+        records.push(ServiceRecord({recordHash: recordHash, arbiter: arbiter, recordedAt: recordedAt}));
+
+        emit ServiceRecordAdded(tokenId, recordIndex, arbiter, recordHash, recordedAt);
     }
 
     function getPassport(uint256 tokenId)
@@ -357,6 +409,11 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         for (uint256 i = 0; i < claimIds.length; ++i) {
             claims[i] = _claims[claimIds[i]];
         }
+    }
+
+    function getHistory(uint256 tokenId) external view returns (ServiceRecord[] memory) {
+        _requireDevice(tokenId);
+        return _serviceRecords[tokenId];
     }
 
     function sellerStats(address seller) external view returns (SellerStats memory) {
@@ -411,6 +468,13 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         device.pendingClaimId = 0;
 
         emit ClaimResolved(claim.id, claim.tokenId, msg.sender, status, amount, decisionHash, claim.resolvedAt);
+    }
+
+    function _debitReserve(Device storage device, uint256 amount) private returns (SellerStats storage stats) {
+        device.reserveRemaining -= amount;
+        totalReserved -= amount;
+        stats = _sellerStats[device.seller];
+        stats.reserveLocked -= amount;
     }
 
     function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
