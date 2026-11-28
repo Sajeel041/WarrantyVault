@@ -21,7 +21,7 @@ export function CoverageBadges({ passport }: { passport: Passport }) {
   );
 }
 
-export function PassportFacts({ passport }: { passport: Passport }) {
+export function PassportFacts({ passport, remainingTime }: { passport: Passport; remainingTime?: string }) {
   const { device, owner, status } = passport;
   return (
     <>
@@ -31,6 +31,7 @@ export function PassportFacts({ passport }: { passport: Passport }) {
         <div><dt>Warranty start</dt><dd>{formatBlockDate(device.activatedAt)}</dd></div>
         <div><dt>Warranty expiry</dt><dd>{formatBlockDate(device.expiresAt)}</dd></div>
         <div><dt>Condition</dt><dd>Grade {formatGrade(device.grade)}</dd></div>
+        {remainingTime && <div><dt>Remaining days</dt><dd>{remainingTime}</dd></div>}
       </dl>
       <dl className="record-wallets">
         <div><dt>Registered seller</dt><dd><code>{device.seller}</code></dd></div>

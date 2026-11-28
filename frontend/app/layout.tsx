@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/manrope";
 import "./globals.css";
 import "./passport.css";
+import "./workspace.css";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { WalletProvider } from "@/components/wallet-provider";

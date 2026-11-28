@@ -6,8 +6,10 @@ import { useWallet, type WalletWrite } from "@/components/wallet-provider";
 import { TransactionNotice } from "@/components/wallet-menu";
 import { getLocalContracts, localChain, walletErrorMessage } from "@/lib/blockchain";
 import { formatMockUsdc } from "@/lib/passport";
-import { readSellerDashboard, sendSellerTransaction, type SellerDashboardData } from "@/lib/seller";
-import { checkRegistration, parseWalletAddress, prepareRegistration, vaultAddress } from "@/lib/seller-registration";
+import { readSellerDashboard, type SellerDashboardData } from "@/lib/seller";
+import { checkRegistration, prepareRegistration, vaultAddress } from "@/lib/seller-registration";
+import { parseWalletAddress } from "@/lib/vault-inputs";
+import { sendVaultTransaction } from "@/lib/vault-transaction";
 import type { TransactionState } from "@/lib/use-local-transaction";
 import { PassportList, type PassportAction } from "@/components/seller/passport-list";
 import { RegistrationForm } from "@/components/seller/registration-form";
@@ -75,11 +77,11 @@ export function SellerDashboard() {
       const registration = await prepareRegistration(form, seller, data.fee);
       const { cost, allowance } = await checkRegistration(seller, registration);
       if (allowance < cost) {
-        const approved = await submit("Approve reserve and fee", (signer) => sendSellerTransaction(() =>
+        const approved = await submit("Approve reserve and fee", (signer) => sendVaultTransaction(() =>
           getLocalContracts(signer).token.approve(vaultAddress, cost, { chainId: localChain.id })));
         if (!approved) return false;
       }
-      return submit("Register device", (signer) => sendSellerTransaction(() =>
+      return submit("Register device", (signer) => sendVaultTransaction(() =>
         getLocalContracts(signer).vault.registerDevice(registration, { chainId: localChain.id })));
     });
   }
@@ -90,7 +92,7 @@ export function SellerDashboard() {
     return perform(actionTitle, async (submit) => {
       const buyer = passport.kind === "activate" ? parseWalletAddress(passport.buyer, "buyer") : null;
       if (buyer && buyer === localAddress) throw new Error("Enter a buyer address different from the seller wallet.");
-      return submit(actionTitle, (signer) => sendSellerTransaction(() => {
+      return submit(actionTitle, (signer) => sendVaultTransaction(() => {
         const { vault } = getLocalContracts(signer);
         const overrides = { chainId: localChain.id };
         if (passport.kind === "activate") return vault.startWarranty(passport.id, buyer, overrides);

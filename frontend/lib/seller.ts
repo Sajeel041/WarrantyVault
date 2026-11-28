@@ -1,4 +1,4 @@
-import { EventLog, isError } from "ethers";
+import { EventLog } from "ethers";
 import { withVaultSnapshot } from "@/lib/blockchain";
 import { readPassport } from "@/lib/passport";
 
@@ -41,28 +41,3 @@ export async function readSellerDashboard(address: string) {
 }
 
 export type SellerDashboardData = Awaited<ReturnType<typeof readSellerDashboard>>;
-
-const contractErrors: Record<string, string> = {
-  DuplicateCommitment: "That device commitment is already registered.",
-  SellerNotApproved: "This wallet needs seller approval before registering devices.",
-  ArbiterNotApproved: "An arbiter is no longer approved. Refresh the dashboard and select another.",
-  FeeAboveLimit: "The registration fee increased. Refresh the quote and try again.",
-  ERC20InsufficientBalance: "Your MockUSDC balance is below the registration total.",
-  ERC20InsufficientAllowance: "The funding allowance is too low. Submit again to approve it.",
-  DeviceNotRegistered: "This passport has already been activated or cancelled.",
-  WarrantyNotExpired: "The warranty is still active at the latest block.",
-  ClaimAlreadyPending: "A pending claim keeps this reserve locked.",
-  NoReserveRemaining: "This passport has no reserve remaining to withdraw.",
-};
-
-export async function sendSellerTransaction(send: () => Promise<{ hash: string }>) {
-  try {
-    return await send();
-  } catch (error) {
-    if (isError(error, "CALL_EXCEPTION")) {
-      const name = error.revert?.name;
-      if (name && Object.hasOwn(contractErrors, name)) throw new Error(contractErrors[name]);
-    }
-    throw error;
-  }
-}

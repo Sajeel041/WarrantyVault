@@ -12,7 +12,7 @@ The project will use a local Hardhat chain for development and end-to-end testin
 
 ## Frontend structure
 
-The Next.js App Router serves the landing page, public passport verification, seller dashboard, and entry pages for the owner, arbiter, and admin dashboards. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
+The Next.js App Router serves the landing page, public passport verification, seller and owner dashboards, and entry pages for the arbiter and admin dashboards. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
 
 | Path | Purpose |
 | --- | --- |
@@ -53,6 +53,12 @@ The registration form shows the reserve, fee, and total funding. It checks selle
 ### Public passport verification
 
 `/verify?passport=<id>` validates the ID as a positive `uint256` before making RPC calls. On a valid lookup, the browser reads `getPassport`, `getClaims`, and `getHistory` at the same local block and displays the block number. Missing passports and RPC problems have separate messages. The QR code encodes the absolute verification URL for the current app origin. A device scanning it needs access to that origin. Public history displays on-chain hashes and transaction data.
+
+### Owner dashboard
+
+`/owner` discovers passport IDs from incoming ERC-721 `Transfer` events and checks each current holder at the same block. It reads claim and repair histories for the connected wallet's passports. Remaining days, claim eligibility, and transfer availability reflect the latest observed block. The browser hashes a selected claim evidence file and sends its hash and the requested amount in `fileClaim`.
+
+Owners transfer via `safeTransferFrom` after first-sale activation and once any pending claim is resolved. The contract enforces those restrictions. The same passport, original dates, remaining reserve, and history pass to the recipient. The workspace tracks transaction receipts and refreshes ownership and coverage after confirmation.
 
 ## Blockchain development networks
 

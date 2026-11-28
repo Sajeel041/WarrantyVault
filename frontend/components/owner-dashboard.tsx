@@ -1,0 +1,123 @@
+"use client";
+
+import Link from "next/link";
+import type { FormEvent } from "react";
+import { CoverageBadges, PassportFacts, PassportHistories } from "@/components/passport-record";
+import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
+import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { claimRestriction, readOwnerDashboard, remainingWarrantyDays, transferRestriction, type OwnedPassport } from "@/lib/owner";
+import type { Passport } from "@/lib/passport";
+import { formText, hashLocalFile, parseMockUsdc, parseWalletAddress } from "@/lib/vault-inputs";
+import { useWalletWorkspace, type WorkspaceActivity } from "@/lib/use-wallet-workspace";
+
+type OwnerAction = "claim" | "transfer";
+
+export function OwnerDashboard() {
+  const workspace = useWalletWorkspace(readOwnerDashboard);
+  const { wallet, address, data, loading, busy, error, activity } = workspace;
+
+  async function act(kind: OwnerAction, passport: Passport, form: FormData) {
+    if (!address || address !== passport.owner) return false;
+    const id = passport.id.toString();
+    const title = kind === "claim" ? `File claim for passport #${id}` : `Transfer passport #${id}`;
+    return workspace.perform(title, async () => {
+      const overrides = { chainId: localChain.id };
+      if (kind === "claim") {
+        const restriction = claimRestriction(passport);
+        if (restriction) throw new Error(restriction);
+        const amount = parseMockUsdc(formText(form, "amount"));
+        if (amount === null || amount === 0n || amount > passport.device.reserveRemaining) {
+          throw new Error("Enter a positive claim amount within the remaining reserve, up to six decimal places.");
+        }
+        const evidence = form.get("evidence");
+        if (!(evidence instanceof File) || evidence.size === 0) throw new Error("Select a claim evidence document.");
+        const evidenceHash = await hashLocalFile(evidence);
+        return (signer) => getLocalContracts(signer).vault.fileClaim(passport.id, evidenceHash, amount, overrides);
+      }
+      const restriction = transferRestriction(passport);
+      if (restriction) throw new Error(restriction);
+      const recipient = parseWalletAddress(formText(form, "recipient"), "recipient");
+      if (recipient === address) throw new Error("Enter a recipient address different from your wallet.");
+      return (signer) => getLocalContracts(signer).vault["safeTransferFrom(address,address,uint256)"](address, recipient, passport.id, overrides);
+    }, id);
+  }
+
+  const activityHasPassport = data?.records.some(({ passport }) => passport.id.toString() === activity?.target);
+  return (
+    <WalletWorkspace title="Owner dashboard" description="Manage your passports, repair coverage, and claims."
+      walletLabel="Buyer wallet" wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}>
+      {!activityHasPassport && <WorkspaceTransaction activity={activity} />}
+      {!address && <p className="record-panel record-hint">Connect your buyer wallet on Hardhat Local to view its passports.</p>}
+      {loading && !data && <p className="record-panel record-hint" role="status">Reading owned passports…</p>}
+      {data?.records.length === 0 && <p className="record-panel record-hint">This wallet holds no device passports.</p>}
+      <div className="workspace-stack" key={address}>
+        {data?.records.map((record) => {
+          const id = record.passport.id.toString();
+          return <OwnerPassport key={id} record={record} timestamp={data.timestamp} disabled={busy || loading}
+            activity={activity?.target === id ? activity : null} onAction={act} />;
+        })}
+      </div>
+    </WalletWorkspace>
+  );
+}
+
+function OwnerPassport({ record, timestamp, disabled, activity, onAction }: {
+  record: OwnedPassport;
+  timestamp: bigint;
+  disabled: boolean;
+  activity: WorkspaceActivity | null;
+  onAction: (kind: OwnerAction, passport: Passport, form: FormData) => Promise<boolean>;
+}) {
+  const { passport, claims, history } = record;
+  const id = passport.id.toString();
+  const claimBlock = claimRestriction(passport);
+  const transferBlock = transferRestriction(passport);
+
+  async function submit(event: FormEvent<HTMLFormElement>, kind: OwnerAction) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (await onAction(kind, passport, new FormData(form))) form.reset();
+  }
+
+  return (
+    <article className="record-panel" aria-label={`Passport #${id}`}>
+      <div className="record-heading">
+        <div><Link className="workspace-link" href={`/verify?passport=${id}`}>Passport #{id}</Link><h2>{passport.device.model}</h2></div>
+        <CoverageBadges passport={passport} />
+      </div>
+      <PassportFacts passport={passport} remainingTime={remainingWarrantyDays(passport, timestamp)} />
+      <div className="workspace-action-grid">
+        <section className="workspace-action" aria-label="File a repair claim">
+          <h3>File a repair claim</h3>
+          {claimBlock ? <p className="record-hint">{claimBlock}</p> : (
+            <form className="workspace-form" onSubmit={(event) => void submit(event, "claim")}>
+              <fieldset disabled={disabled}>
+                <label>Requested amount (mUSDC)<input name="amount" inputMode="decimal" placeholder="5.00" required /></label>
+                <label>Claim evidence<input name="evidence" type="file" required /></label>
+                <p className="record-hint">The browser hashes the evidence file. Filing locks passport transfers until the claim is resolved.</p>
+                <button type="submit" className="button button-solid">Submit claim</button>
+              </fieldset>
+            </form>
+          )}
+        </section>
+        <section className="workspace-action" aria-label="Transfer passport">
+          <h3>Transfer passport</h3>
+          {transferBlock ? <p className="record-hint">{transferBlock}</p> : (
+            <form className="workspace-form" onSubmit={(event) => void submit(event, "transfer")}>
+              <fieldset disabled={disabled}>
+                <label>Recipient wallet<input name="recipient" placeholder="0x…" autoComplete="off" required /></label>
+                <p className="record-hint">The recipient inherits the existing warranty dates and remaining reserve.</p>
+                <button type="submit" className="button record-button">Transfer passport</button>
+              </fieldset>
+            </form>
+          )}
+        </section>
+      </div>
+      <WorkspaceTransaction activity={activity} />
+      <details className="workspace-history">
+        <summary>Claim and repair history</summary>
+        <PassportHistories claims={claims} history={history} />
+      </details>
+    </article>
+  );
+}

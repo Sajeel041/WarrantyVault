@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–13 are complete. Chunk 14, Owner Dashboard, is next.
+Chunks 0–14 are complete. Chunk 15, Arbiter and Admin Dashboards, is next.
 
 ## Completed work
 
@@ -24,6 +24,7 @@ Chunks 0–13 are complete. Chunk 14, Owner Dashboard, is next.
 - Connected the wallet dialog to the local contracts and added browser wallet authorization, network switching, balances, and the MockUSDC faucet.
 - Built the seller dashboard for funded registration, first-sale activation, unsold cancellation, eligible reserve withdrawal, and live seller statistics.
 - Added wallet-free public passport verification with on-chain claims and repair history, coverage limits, and QR codes.
+- Built the owner dashboard with wallet-specific passports, claim submission, repair history, and resale transfers.
 
 ## Installed toolchain
 
@@ -255,6 +256,19 @@ The public `/verify` route looks up a passport by ID on Hardhat Local. It shows 
 | Lookup and sharing | Verified ID validation, missing passports, QR rendering, and copying the exact verification URL. Checked layouts at 1440 px, 390 px, and 320 px. |
 | Seller browser regression | Passed registration, activation, cancellation, claim lock, and expired-reserve withdrawal after the shared passport reads changed. |
 
+## Chunk 14 owner dashboard
+
+The `/owner` dashboard lists the connected wallet's current passports. It displays coverage status, dates, remaining days, funds, and claim and repair history. Owners can select a local evidence file, enter a compensation amount, and sign a claim. They can transfer an activated passport when no claim is pending.
+
+| Check | Result |
+| --- | --- |
+| TypeScript and Next.js production build | Passed. No dependencies were added. |
+| Claim submission and history | Browser test filed a 7.5 mUSDC claim and verified the evidence hash and pending status. A 5 mUSDC payout left 15 mUSDC in reserve. The owner saw the decision and repair history. |
+| Ownership and resale | Verified that a pending claim blocked the transfer both in the UI and on-chain. After resolution, the NFT transfer preserved the duration, original dates, 15 mUSDC reserve, claim history, and repair record. The new holder saw the same passport. |
+| Wallet and layouts | Verified that account changes update the passport list. Checked expiry, the pre-activation transfer lock, and responsive layouts at 1440 px, 390 px, and 320 px. |
+
+The tests ran against an isolated Hardhat node. Evidence stays with the person who selected it until the supporting document workflow is built in Chunk 16.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
@@ -265,12 +279,12 @@ The public `/verify` route looks up a passport by ID on Hardhat Local. It shows 
 
 | Chunks | Scope |
 | --- | --- |
-| 14–16 | Remaining stakeholder dashboards and off-chain evidence management. |
+| 15–16 | Arbiter and admin dashboards, followed by off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Proceed with the approved Chunk 14 to add owner claim filing, coverage and history, and passport resale.
+Proceed with the approved Chunk 15 to add assigned claim review, repair records, role authorization, and fee settings.
 
-Suggested Chunk 13 commit message `feat: verify public warranty passports`.
+Suggested Chunk 14 commit message `feat: add the warranty owner dashboard`.

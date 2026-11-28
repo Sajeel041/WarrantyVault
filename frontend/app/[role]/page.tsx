@@ -8,7 +8,7 @@ type WorkspacePageProps = { params: Promise<{ role: string }> };
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return Object.keys(workspaces).filter((role) => role !== "seller").map((role) => ({ role }));
+  return Object.keys(workspaces).filter((role) => role !== "seller" && role !== "owner").map((role) => ({ role }));
 }
 
 export async function generateMetadata({ params }: WorkspacePageProps): Promise<Metadata> {
