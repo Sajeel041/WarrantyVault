@@ -6,6 +6,7 @@ describe("WarrantyVault accounting and transfer rollback", function () {
   const fee = ethers.parseUnits("2", 6);
   const payout = ethers.parseUnits("12", 6);
   const evidenceHash = ethers.id("sample-accounting-claim-evidence");
+  const detailsHash = ethers.id("sample-accounting-claim-details");
   const decisionHash = ethers.id("sample-accounting-claim-decision");
 
   let token;
@@ -97,15 +98,15 @@ describe("WarrantyVault accounting and transfer rollback", function () {
       });
       await (await vault.connect(firstSeller).startWarranty(firstId, firstBuyer.address)).wait();
       await (await vault.connect(secondSeller).startWarranty(secondId, secondBuyer.address)).wait();
-      await (await vault.connect(firstBuyer).fileClaim(firstId, evidenceHash, payout)).wait();
-      await (await vault.connect(secondBuyer).fileClaim(secondId, evidenceHash, payout)).wait();
+      await (await vault.connect(firstBuyer).fileClaim(firstId, evidenceHash, detailsHash)).wait();
+      await (await vault.connect(secondBuyer).fileClaim(secondId, evidenceHash, detailsHash)).wait();
       const firstClaimId = (await vault.getPassport(firstId)).device.pendingClaimId;
       const secondClaimId = (await vault.getPassport(secondId)).device.pendingClaimId;
       assert.notEqual(firstClaimId, 0n);
       assert.notEqual(secondClaimId, 0n);
       assert.notEqual(firstClaimId, secondClaimId);
 
-      await (await vault.connect(primaryArbiter).approveClaim(firstClaimId, payout, decisionHash)).wait();
+      await (await vault.connect(primaryArbiter).approveDiagnosedClaim(firstClaimId, payout, decisionHash)).wait();
 
       const first = (await vault.getPassport(firstId)).device;
       const second = (await vault.getPassport(secondId)).device;
@@ -139,15 +140,25 @@ describe("WarrantyVault accounting and transfer rollback", function () {
       assert.equal(await token.balanceOf(vaultAddress), reserve + extraTokens);
       assert.equal(await vault.totalReserved(), reserve);
       assert.equal((await vault.getPassport(tokenId)).device.reserveRemaining, reserve);
-      await assert.rejects(
-        vault.connect(firstBuyer).fileClaim(tokenId, evidenceHash, reserve + 1n),
-        /InvalidClaimAmount/,
-      );
-
       await advanceToExpiry(tokenId);
       const before = await token.balanceOf(firstSeller.address);
       await (await vault.connect(firstSeller).withdrawReserve(tokenId)).wait();
       assert.equal(await token.balanceOf(firstSeller.address), before + reserve);
+      assert.equal(await token.balanceOf(vaultAddress), extraTokens);
+      assert.equal(await vault.totalReserved(), 0n);
+    });
+
+    it("excludes direct token transfers from the cap on diagnosed compensation", async function () {
+      const tokenId = await registerFundedDevice(firstSeller);
+      const extraTokens = ethers.parseUnits("5", 6);
+      await (await token.connect(firstSeller).transfer(vaultAddress, extraTokens)).wait();
+      await (await vault.connect(firstSeller).startWarranty(tokenId, firstBuyer.address)).wait();
+      await (await vault.connect(firstBuyer).fileClaim(tokenId, evidenceHash, detailsHash)).wait();
+      const { pendingClaimId } = (await vault.getPassport(tokenId)).device;
+
+      await (await vault.connect(primaryArbiter).approveDiagnosedClaim(pendingClaimId, reserve + extraTokens, decisionHash)).wait();
+
+      assert.equal(await token.balanceOf(firstBuyer.address), reserve);
       assert.equal(await token.balanceOf(vaultAddress), extraTokens);
       assert.equal(await vault.totalReserved(), 0n);
     });
@@ -183,13 +194,13 @@ describe("WarrantyVault accounting and transfer rollback", function () {
     it("preserves the claim, transfer lock, and reserve when a payout fails", async function () {
       const tokenId = await registerFundedDevice(firstSeller);
       await (await vault.connect(firstSeller).startWarranty(tokenId, firstBuyer.address)).wait();
-      await (await vault.connect(firstBuyer).fileClaim(tokenId, evidenceHash, payout)).wait();
+      await (await vault.connect(firstBuyer).fileClaim(tokenId, evidenceHash, detailsHash)).wait();
       const { pendingClaimId } = (await vault.getPassport(tokenId)).device;
       const before = await vault.getClaim(pendingClaimId);
       await (await token.setTransfersRejected(true)).wait();
 
       await assert.rejects(
-        vault.connect(primaryArbiter).approveClaim(pendingClaimId, payout, decisionHash),
+        vault.connect(primaryArbiter).approveDiagnosedClaim(pendingClaimId, reserve + payout, decisionHash),
         /SafeERC20FailedOperation/,
       );
 
@@ -209,9 +220,10 @@ describe("WarrantyVault accounting and transfer rollback", function () {
       );
 
       await (await token.setTransfersRejected(false)).wait();
-      await (await vault.connect(primaryArbiter).approveClaim(pendingClaimId, payout, decisionHash)).wait();
-      assert.equal(await token.balanceOf(firstBuyer.address), payout);
-      assert.equal(await vault.totalReserved(), reserve - payout);
+      await (await vault.connect(primaryArbiter).approveDiagnosedClaim(pendingClaimId, reserve + payout, decisionHash)).wait();
+      assert.equal((await vault.getClaim(pendingClaimId)).eligibleRepairCost, reserve + payout);
+      assert.equal(await token.balanceOf(firstBuyer.address), reserve);
+      assert.equal(await vault.totalReserved(), 0n);
     });
 
     it("preserves the unsold NFT and reserve when a cancellation refund fails", async function () {

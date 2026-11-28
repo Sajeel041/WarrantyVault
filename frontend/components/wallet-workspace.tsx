@@ -13,6 +13,7 @@ type WalletWorkspaceProps = {
   title: string;
   description: string;
   walletLabel: string;
+  accountLabel?: string;
   wallet: ReturnType<typeof useWallet>;
   address: string | null;
   loadError: string | null;
@@ -23,7 +24,7 @@ type WalletWorkspaceProps = {
   children: ReactNode;
 };
 
-export function WalletWorkspace({ title, description, walletLabel, wallet, address, loadError, loading, busy, onRefresh, badge, children }: WalletWorkspaceProps) {
+export function WalletWorkspace({ title, description, walletLabel, accountLabel = walletLabel, wallet, address, loadError, loading, busy, onRefresh, badge, children }: WalletWorkspaceProps) {
   const account = wallet.session.address;
   return (
     <main id="main-content" className="frame wallet-workspace flex-1">
@@ -33,10 +34,10 @@ export function WalletWorkspace({ title, description, walletLabel, wallet, addre
           <RefreshCw size={16} aria-hidden="true" /> Refresh
         </button>
       </div>
-      <section className="record-panel workspace-wallet" aria-label={walletLabel}>
+      <section className="record-panel workspace-wallet" aria-label={accountLabel}>
         <div className="workspace-wallet-identity">
           <span className="step-icon"><Wallet size={22} aria-hidden="true" /></span>
-          <div><p className="record-caption">{walletLabel}</p><p>{account ?? "Connect a browser wallet"}</p></div>
+          <div><p className="record-caption">{accountLabel}</p><p>{account ?? "Connect a browser wallet"}</p></div>
         </div>
         <div><p className="record-caption">MockUSDC balance</p><strong>{wallet.balance === null ? "—" : formatMockUsdc(wallet.balance)}</strong></div>
         <div><p className="record-caption">Required network</p><strong>{localChain.name} · {localChain.id.toString()}</strong></div>

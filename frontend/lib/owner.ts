@@ -1,5 +1,5 @@
 import { EventLog } from "ethers";
-import { withVaultSnapshot } from "@/lib/blockchain";
+import { diagnosisClaimsEnabled, withVaultSnapshot } from "@/lib/blockchain";
 import { CoverageStatus, readPassport, readPassportHistory, type Passport } from "@/lib/passport";
 
 export async function readOwnerDashboard(address: string) {
@@ -18,6 +18,7 @@ export async function readOwnerDashboard(address: string) {
 export type OwnedPassport = Awaited<ReturnType<typeof readOwnerDashboard>>["records"][number];
 
 export function claimRestriction(passport: Passport) {
+  if (!diagnosisClaimsEnabled) return "New claims require the diagnosis-enabled vault.";
   if (passport.device.pendingClaimId !== 0n) return "Wait for the pending claim to be resolved before filing another.";
   if (passport.status === CoverageStatus.Funded) return "The seller must activate the warranty before you can file a claim.";
   if (passport.status === CoverageStatus.Expired) return "The warranty has expired. New claims are closed.";

@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–16 are complete. Chunk 17, the optional AI Claim Assistant, is awaiting approval.
+Chunks 0–16 and 18 are complete. The diagnosis-based claim revision passed local testing. Chunk 19, Avalanche Fuji Deployment Preparation, is awaiting approval.
 
 ## Completed work
 
@@ -27,12 +27,14 @@ Chunks 0–16 are complete. Chunk 17, the optional AI Claim Assistant, is awaiti
 - Built the owner dashboard with wallet-specific passports, claim submission, repair history, and resale transfers.
 - Completed the arbiter and admin dashboards for assigned claims, repair records, approvals, and fee configuration.
 - Added wallet-authorized private evidence uploads and retrieval, file integrity checks, and server-side IMEI commitments.
+- Added and ran the repeatable local browser test for the complete funded warranty lifecycle.
+- Switched claims to human diagnosis, added private SQLite claim details, and verified that the contract caps the payout at the remaining device reserve.
 
 ## Installed toolchain
 
 | Tool or package | Version | Purpose |
 | --- | --- | --- |
-| Node.js | `24.5.0` | Runs the blockchain development tools. |
+| Node.js | `24.5.0` | Runs the blockchain tools and the frontend's built-in SQLite module. |
 | npm | `11.5.1` | Installs dependencies and manages the lockfile. |
 | Git for Windows | `2.47.0.windows.2` | Version control. |
 | `hardhat` | `2.26.3` | Local blockchain, Solidity compilation, and contract testing. |
@@ -135,7 +137,7 @@ Cancelling an unsold registration refunded its 20 mUSDC reserve, left the 2 mUSD
 | `npm.cmd exec --offline -- hardhat compile` | Passed. Recompiled `WarrantyVault.sol` with Solidity `0.8.24` and the Paris EVM target. |
 | `npm.cmd exec --offline -- hardhat test --network hardhat` | All 50 tests passed, including 19 new claim and arbitration tests. |
 
-The payout test requested 15 mUSDC against a 20 mUSDC reserve. The assigned primary approved 12 mUSDC, which went directly to the claimant. The passport's remaining reserve, vault balance, and seller's locked reserve each reflected the remaining 8 mUSDC. The resale buyer inherited that coverage and the original expiry. Separate tests verified that a rejection preserves coverage, a paid claim cannot be settled twice, and another device's reserve stays fully backed.
+The original Chunk 6 payout test used a 15 mUSDC request against a 20 mUSDC reserve. The assigned primary approved 12 mUSDC, which went directly to the claimant. The passport's remaining reserve, vault balance, and seller's locked reserve each reflected the remaining 8 mUSDC. The resale buyer inherited that coverage and the original expiry. Separate tests verified that a rejection preserves coverage, a paid claim cannot be settled twice, and another device's reserve stays fully backed. The diagnosis revision below supersedes the original claim inputs.
 
 The tests verified owner-only filing, one pending claim per device, the transfer lock, payout limits, and arbiter authorization. The fallback was blocked one second before eligibility and could decide at exactly seven days. A timely claim stayed pending after expiry and could still be settled by the primary a year later. Chunk 6 used the existing dependencies and tested on Hardhat's in-process network.
 
@@ -260,7 +262,7 @@ The public `/verify` route looks up a passport by ID on Hardhat Local. It shows 
 
 ## Chunk 14 owner dashboard
 
-The `/owner` dashboard lists the connected wallet's current passports. It displays coverage status, dates, remaining days, funds, and claim and repair history. Owners can select a local evidence file, enter a compensation amount, and sign a claim. They can transfer an activated passport when no claim is pending.
+The `/owner` dashboard was introduced to list the connected wallet's passports, coverage, and claim and repair histories. It supports transfers of activated passports when no claim is pending. The tests below describe the original claim form. The diagnosis revision replaced its claim inputs.
 
 | Check | Result |
 | --- | --- |
@@ -273,7 +275,7 @@ The tests ran against an isolated Hardhat node. Evidence stays with the person w
 
 ## Chunk 15 arbiter and admin dashboards
 
-The `/arbiter` dashboard shows assigned passports and pending claims, including the requested amount and the remaining reserve. Assigned arbiters can verify local copies of supporting documents against the on-chain hashes. The dashboard previews matching text and offers local viewing for supported PDF and image files. Eligible arbiters can approve a payout, reject a claim with a hashed reason, and add a repair record. The fallback eligibility time comes from the contract.
+The `/arbiter` dashboard was introduced to show assigned passports, pending claims, and the remaining reserve. It verifies local copies of supporting documents against the on-chain hashes and displays the fallback eligibility time from the contract. The diagnosis revision below updates the approval input. The dashboard also supports rejection with a hashed reason and recording completed repairs.
 
 The `/admin` dashboard shows locked reserves, treasury balance, registration and claim counts, and current seller and arbiter approvals. The contract owner can approve or disable accounts for future registrations and assignments and set the registration fee.
 
@@ -302,6 +304,36 @@ Approved sellers can enter a fictional IMEI in the registration form. The server
 
 The storage directory and commitment key need to be backed up together. Sessions live in one app process and require a new wallet sign-in after restart. Uploads staged before a cancelled transaction can remain unlinked on disk.
 
+## Chunk 18 complete local end-to-end testing
+
+The original Chunk 18 run passed all 24 workflow steps against the production frontend and an isolated Hardhat chain. Playwright Core `1.62.1` is a development dependency. The fixture starts the local services, connects test wallets in Chrome, and uses a temporary evidence directory. The diagnosis revision below updates the repeatable test. [Local test setup and rerun commands](ARCHITECTURE.md#local-end-to-end-test)
+
+| Phase | Verified result |
+| --- | --- |
+| Authorization and funding | The admin approved one seller and both arbiters through the dashboard. The seller minted 1,000 mUSDC through the wallet menu. |
+| Registration and verification | The seller registered an iPhone with a 20 mUSDC repair reserve, and the treasury received the separate 2 mUSDC fee. A duplicate IMEI failed. The public interface showed the funded passport and its QR code without wallet sign-in. |
+| Sale and claim | The seller started the 90-day warranty and transferred the passport to Buyer A. The contract rejected early withdrawal. Buyer A filed a 12 mUSDC claim, and the contract rejected transfer while the claim was pending. |
+| Payout and repair | The assigned arbiter opened the stored evidence, paid Buyer A exactly 12 mUSDC, and recorded the completed repair. The vault and passport each showed 8 mUSDC remaining. |
+| Resale | Buyer B inherited the original dates, 8 mUSDC reserve, and repair history. The contract rejected a claim from Buyer A after resale. Buyer B could retrieve the repair file. |
+| Expiry | The fixture advanced to the original expiry. The seller withdrew 8 mUSDC and the vault held zero. The public page still showed the approved claim and repair record. |
+
+Final balances were 986 mUSDC for the seller, 12 for Buyer A, 0 for Buyer B, 2 for the treasury, and 0 for the vault. Each amount was read directly from MockUSDC. The contract also reported zero remaining reserves, 12 paid to claimants, and 8 returned to the seller.
+
+All 68 Hardhat contract tests passed. The first compile attempt needed write access to its existing generated cache and passed when rerun with that access. The first browser run found two matching repair labels. Scoping the assertion to the history panel resolved it and the full workflow passed.
+
+## Diagnosis-based claim revision after Chunk 18
+
+Buyers file a fault category, a description, and evidence. The assigned human arbiter determines warranty coverage and records an eligible repair cost for an approval. The contract pays the recorded claimant the lesser of that cost and the device's remaining reserve. Private claim details use schema version 1 in `claim-details.sqlite`. The contract stores commitments to the private data and records the eligible cost and actual payout separately. [Claim lifecycle and security rules](ARCHITECTURE.md#claims-arbitration-and-service-history)
+
+| Check | Verified result |
+| --- | --- |
+| Hardhat contract suite | All 69 tests passed. Covered below-reserve, equal-reserve, and above-reserve diagnoses, transfer and withdrawal locks, expiry rules, arbiter eligibility, reserve isolation, and failed-transfer rollback. |
+| TypeScript and production build | Passed. The exported diagnosis ABI matched the compiled artifact in the browser fixture. |
+| Isolated browser lifecycle | A 12 mUSDC diagnosis paid 12 and left 8 for the expiry refund. A second diagnosis of 30 paid the entire 20 mUSDC reserve. |
+| Private claim data | Verified input validation, repeatable staging, anonymous and resale-buyer access denial, original claimant access after resale, and rejection of altered SQLite details. |
+
+The isolated tests used a separate chain and deployment bundle. The existing local vault and its passports remain available through their original coordinates. Using the revised claim flow on the live demo requires deploying the new contract and pairing the app with its ABI. Fuji deployment remains pending. [Deployment and ABI workflow](ARCHITECTURE.md#deploy-and-seed-the-local-node)
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
@@ -312,11 +344,8 @@ The storage directory and commitment key need to be backed up together. Sessions
 
 | Chunks | Scope |
 | --- | --- |
-| 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 17 to add optional AI claim assistance, or proceed to Chunk 18 for complete local end-to-end verification.
-
-Suggested Chunk 16 commit message `feat: store and verify private warranty evidence`.
+Approve Chunk 19 to prepare the Fuji RPC and network configuration, dedicated test wallets, and Test AVAX using the Hardhat and ethers toolchain. Chunk 20 covers the testnet deployment.

@@ -1,6 +1,8 @@
 "use client";
 
+import { isHexString, ZeroHash } from "ethers";
 import { localChain, readWalletSession, withLocalSigner } from "@/lib/blockchain";
+import type { ClaimDetails } from "@/lib/claim-details";
 import { maxEvidenceBytes, type EvidenceProof } from "@/lib/evidence";
 import { hashLocalFile } from "@/lib/vault-inputs";
 
@@ -68,15 +70,36 @@ export async function storeRegistrationEvidence(address: string, inspection: Fil
   }
 }
 
-export async function storePassportEvidence(address: string, kind: "claim" | "repair", passportId: bigint, file: File) {
+async function uploadPassportEvidence(address: string, kind: "claim" | "repair", passportId: bigint, file: File, details?: ClaimDetails) {
   if (file.size > maxEvidenceBytes) throw new Error("Each document must be 5 MiB or smaller.");
   const hash = await hashLocalFile(file);
   const form = new FormData();
   form.set("file", file);
+  if (details) {
+    form.set("category", details.category);
+    form.set("description", details.description);
+  }
   const response = await requestEvidence(`?kind=${kind}&passport=${passportId}`, address, { method: "POST", body: form });
-  const saved: { hash: string } = await response.json();
+  const saved: { hash: string; detailsHash?: string } = await response.json();
   if (saved.hash !== hash) throw new Error("The stored document did not match the selected file. Select it again and retry.");
-  return hash;
+  return saved;
+}
+
+export async function storeClaimEvidence(address: string, passportId: bigint, file: File, details: ClaimDetails) {
+  const { hash, detailsHash } = await uploadPassportEvidence(address, "claim", passportId, file, details);
+  if (!detailsHash || !isHexString(detailsHash, 32) || detailsHash === ZeroHash) {
+    throw new Error("The private claim details could not be saved. Submit the claim again.");
+  }
+  return { evidenceHash: hash, detailsHash };
+}
+
+export async function storeRepairEvidence(address: string, passportId: bigint, file: File) {
+  return (await uploadPassportEvidence(address, "repair", passportId, file)).hash;
+}
+
+export async function fetchClaimDetails(address: string, passportId: bigint, claimId: bigint): Promise<ClaimDetails> {
+  const response = await requestEvidence(`?kind=claim&passport=${passportId}&claim=${claimId}&view=details`, address);
+  return response.json();
 }
 
 export async function fetchEvidence(address: string, proof: EvidenceProof) {

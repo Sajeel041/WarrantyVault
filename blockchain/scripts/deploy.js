@@ -61,8 +61,8 @@ async function main() {
 
   const compiledArtifacts = { MockUSDC: mockArtifact, WarrantyVault: vaultArtifact };
   const frontendContracts = Object.fromEntries(contractNames.map((name) => {
-    const { address, blockNumber } = deployment.contracts[name];
-    return [name, { address, blockNumber, abi: compiledArtifacts[name].abi }];
+    const { address, blockNumber, codeHash } = deployment.contracts[name];
+    return [name, { address, blockNumber, codeHash, abi: compiledArtifacts[name].abi }];
   }));
   const frontendPath = path.join(__dirname, "..", "..", "frontend", "contracts", `${context.chainId}.json`);
   await writeJson(frontendPath, {

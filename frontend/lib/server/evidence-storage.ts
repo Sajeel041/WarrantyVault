@@ -19,7 +19,7 @@ function within(root: string, target: string) {
   return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
 }
 
-async function location() {
+export async function privateStorageDirectory() {
   const app = await realpath(process.cwd());
   const requestedPath = process.env.WARRANTYVAULT_DATA_DIR;
   if (requestedPath && !isAbsolute(requestedPath)) throw new Error("WARRANTYVAULT_DATA_DIR must be an absolute path.");
@@ -82,7 +82,7 @@ async function publish(path: string, bytes: Buffer) {
 
 async function evidencePath(uploader: string, hash: string) {
   if (!/^0x[0-9a-f]{40}$/i.test(uploader) || !/^0x[0-9a-f]{64}$/.test(hash)) throw new Error("Invalid evidence reference.");
-  return join(await location(), "files", uploader.slice(2).toLowerCase(), hash.slice(2));
+  return join(await privateStorageDirectory(), "files", uploader.slice(2).toLowerCase(), hash.slice(2));
 }
 
 export async function saveEvidenceFile(uploader: string, file: EvidenceFile) {
@@ -111,7 +111,7 @@ export async function deviceCommitment(input: unknown) {
   const raw = typeof input === "string" ? input.trim() : "";
   const imei = /^[0-9 -]{15,40}$/.test(raw) ? raw.replace(/[ -]/g, "") : "";
   if (!/^\d{15}$/.test(imei)) throw new EvidenceError(400, "Enter a 15-digit IMEI. Spaces and hyphens are allowed.");
-  const path = join(await location(), "imei.key");
+  const path = join(await privateStorageDirectory(), "imei.key");
   let key: Buffer;
   try {
     key = await readFile(path);

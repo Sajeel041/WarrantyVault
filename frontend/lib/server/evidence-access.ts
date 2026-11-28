@@ -1,6 +1,6 @@
 import { isError } from "ethers";
 import { repairRestriction } from "@/lib/arbiter";
-import { withVaultSnapshot, type VaultSnapshot } from "@/lib/blockchain";
+import { diagnosisClaimsEnabled, withVaultSnapshot, type VaultSnapshot } from "@/lib/blockchain";
 import type { EvidenceReference } from "@/lib/evidence";
 import { CoverageStatus, readPassport, type Claim } from "@/lib/passport";
 import { isPassportId } from "@/lib/passport-id";
@@ -39,11 +39,13 @@ export function authorizePassportUpload(address: string, passportId: bigint, kin
       const restriction = repairRestriction(passport, address);
       if (restriction) throw new EvidenceError(403, restriction);
     } else {
+      if (!diagnosisClaimsEnabled) throw new EvidenceError(409, "New claims require the diagnosis-enabled vault.");
       if (passport.owner !== address) throw new EvidenceError(403, "The passport holder can upload new claim evidence.");
       if (passport.status !== CoverageStatus.Active || passport.device.pendingClaimId !== 0n) {
         throw new EvidenceError(409, "New claim evidence requires active coverage with no pending claim.");
       }
     }
+    return await vault.getAddress();
   });
 }
 
@@ -57,7 +59,7 @@ export function resolveEvidence(address: string, reference: EvidenceReference) {
       const claim: Claim = await vault.getClaim(reference.claimId, { blockTag: block.number });
       if (claim.tokenId !== passportId) throw missingEvidence();
       if (!assigned && address !== claim.claimant) throw forbidden();
-      return { uploader: claim.claimant, hash: claim.evidenceHash };
+      return { uploader: claim.claimant, hash: claim.evidenceHash, detailsHash: claim.detailsHash, vaultAddress: await vault.getAddress() };
     }
     if (!assigned && address !== owner && address !== device.seller) throw forbidden();
     if (kind === "repair") {

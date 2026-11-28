@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
+import { localChain } from "@/lib/blockchain";
 import { maxEvidenceBytes, type EvidenceReference } from "@/lib/evidence";
+import { loadClaimDetails, stageClaimDetails, validateClaimDetails } from "@/lib/server/claim-details-store";
 import { authorizePassportUpload, evidenceId, requireEvidenceSeller, resolveEvidence } from "@/lib/server/evidence-access";
 import { evidenceActor } from "@/lib/server/evidence-auth";
 import { EvidenceError, evidenceForm, evidenceJson, evidenceResponse, privateHeaders } from "@/lib/server/evidence-http";
@@ -22,7 +24,16 @@ export function GET(request: NextRequest) {
   return evidenceResponse(async () => {
     const address = evidenceActor(request);
     const reference = evidenceReference(request.nextUrl.searchParams);
-    const { uploader, hash } = await resolveEvidence(address, reference);
+    const evidence = await resolveEvidence(address, reference);
+    const { uploader, hash } = evidence;
+    if (request.nextUrl.searchParams.get("view") === "details") {
+      if (!("detailsHash" in evidence) || !evidence.detailsHash) throw new EvidenceError(404, "The stored claim details are unavailable.");
+      const details = await loadClaimDetails({
+        chainId: localChain.id, vaultAddress: evidence.vaultAddress, passportId: reference.passportId,
+        claimant: uploader, evidenceHash: hash,
+      }, evidence.detailsHash);
+      return evidenceJson(details);
+    }
     const file = await loadEvidenceFile(uploader, hash);
     return new Response(new Uint8Array(file.bytes), {
       headers: { ...privateHeaders, "Content-Type": file.type, "Content-Disposition": `attachment; filename="${reference.kind}.${file.extension}"` },
@@ -45,9 +56,16 @@ export function POST(request: NextRequest) {
       return evidenceJson({ inspectionHash, termsHash });
     }
     if (kind === "claim" || kind === "repair") {
-      await authorizePassportUpload(uploader, evidenceId(search.get("passport")), kind);
+      const passportId = evidenceId(search.get("passport"));
+      const vaultAddress = await authorizePassportUpload(uploader, passportId, kind);
       const form = await evidenceForm(request, maxEvidenceBytes + multipartOverhead);
-      return evidenceJson({ hash: await saveEvidenceFile(uploader, await validateEvidenceFile(form.get("file"))) });
+      const details = kind === "claim" ? validateClaimDetails(form) : null;
+      const hash = await saveEvidenceFile(uploader, await validateEvidenceFile(form.get("file")));
+      if (!details) return evidenceJson({ hash });
+      const detailsHash = await stageClaimDetails({
+        chainId: localChain.id, vaultAddress, passportId, claimant: uploader, evidenceHash: hash,
+      }, details);
+      return evidenceJson({ hash, detailsHash });
     }
     throw new EvidenceError(400, "Choose a registration, claim, or repair document.");
   });

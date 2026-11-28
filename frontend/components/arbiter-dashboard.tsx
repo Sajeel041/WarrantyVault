@@ -1,15 +1,16 @@
 "use client";
 
-import { formatUnits, sha256, toUtf8Bytes } from "ethers";
+import { sha256, toUtf8Bytes } from "ethers";
 import Link from "next/link";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { DocumentReview } from "@/components/document-review";
 import { CoverageBadges, PassportFacts, PassportHistories, RecordBadge } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { decisionRestriction, readArbiterDashboard, repairRestriction, type ArbiterRecord } from "@/lib/arbiter";
-import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { diagnosisClaimsEnabled, getLocalContracts, localChain } from "@/lib/blockchain";
+import { faultCategories, type ClaimDetails } from "@/lib/claim-details";
 import { evidenceFileAccept, evidenceProofs } from "@/lib/evidence";
-import { storePassportEvidence } from "@/lib/evidence-client";
+import { fetchClaimDetails, storeRepairEvidence } from "@/lib/evidence-client";
 import { formatBlockDate, formatMockUsdc } from "@/lib/passport";
 import { useWalletWorkspace, type WorkspaceActivity } from "@/lib/use-wallet-workspace";
 import { formText, parseMockUsdc } from "@/lib/vault-inputs";
@@ -32,22 +33,23 @@ export function ArbiterDashboard() {
         if (restriction) throw new Error(restriction);
         const file = form.get("repair");
         if (!(file instanceof File) || file.size === 0) throw new Error("Select a completed repair document.");
-        const recordHash = await storePassportEvidence(address, "repair", passport.id, file);
+        const recordHash = await storeRepairEvidence(address, passport.id, file);
         return (signer) => getLocalContracts(signer).vault.addServiceRecord(passport.id, recordHash, overrides);
       }
 
       if (!pending) throw new Error("This passport has no pending claim.");
+      if (!diagnosisClaimsEnabled) throw new Error("Claim decisions require the diagnosis-enabled vault in this app.");
       const restriction = decisionRestriction(passport, pending, address, data.timestamp, data.fallbackDelay);
       if (restriction) throw new Error(restriction);
       const notes = formText(form, "decision");
       if (!notes.trim()) throw new Error(kind === "reject" ? "Enter the rejection reason." : "Enter your decision notes.");
       const decisionHash = sha256(toUtf8Bytes(notes));
       if (kind === "reject") return (signer) => getLocalContracts(signer).vault.rejectClaim(pending.id, decisionHash, overrides);
-      const payout = parseMockUsdc(formText(form, "payout"));
-      if (payout === null || payout === 0n || payout > pending.requestedAmount || payout > passport.device.reserveRemaining) {
-        throw new Error("Enter a positive payout within the requested amount and remaining reserve.");
+      const eligibleCost = parseMockUsdc(formText(form, "eligibleCost"));
+      if (eligibleCost === null || eligibleCost === 0n) {
+        throw new Error("Enter a positive eligible repair cost, up to six decimal places.");
       }
-      return (signer) => getLocalContracts(signer).vault.approveClaim(pending.id, payout, decisionHash, overrides);
+      return (signer) => getLocalContracts(signer).vault.approveDiagnosedClaim(pending.id, eligibleCost, decisionHash, overrides);
     }, passport.id.toString());
   }
 
@@ -87,9 +89,10 @@ function ArbiterPassport({ record, address, timestamp, fallbackDelay, disabled, 
 }) {
   const { passport, pending, claims, history } = record;
   const { id, device } = passport;
-  const claimBlock = pending ? decisionRestriction(passport, pending, address, timestamp, fallbackDelay) : null;
+  const claimBlock = pending && (diagnosisClaimsEnabled
+    ? decisionRestriction(passport, pending, address, timestamp, fallbackDelay)
+    : "Claim decisions require the diagnosis-enabled vault in this app.");
   const repairBlock = repairRestriction(passport, address);
-  const payoutLimit = pending && pending.requestedAmount < device.reserveRemaining ? pending.requestedAmount : device.reserveRemaining;
 
   async function submit(event: FormEvent<HTMLFormElement>, kind: ReviewAction) {
     event.preventDefault();
@@ -110,21 +113,17 @@ function ArbiterPassport({ record, address, timestamp, fallbackDelay, disabled, 
         <section className="workspace-action" aria-label={`Claim #${pending.id} review`}>
           <h3>Pending claim #{pending.id.toString()}</h3>
           <dl className="record-amounts">
-            <div><dt>Requested compensation</dt><dd>{formatMockUsdc(pending.requestedAmount)}</dd></div>
             <div><dt>Filed</dt><dd>{formatBlockDate(pending.filedAt)}</dd></div>
             <div><dt>Claimant</dt><dd><code>{pending.claimant}</code></dd></div>
           </dl>
+          {pending.detailsHash && <PrivateClaimDetails key={pending.id.toString()} address={address} passportId={id}
+            claimId={pending.id} disabled={disabled} />}
           {claimBlock ? <p className="record-hint workspace-block">{claimBlock}</p> : (
             <>
               <p className="record-hint workspace-block">The browser hashes the decision notes or rejection reason for the on-chain record.</p>
               <div className="workspace-action-grid">
-                <form method="post" className="workspace-form" aria-label="Approve claim" onSubmit={(event) => void submit(event, "approve")}>
-                  <fieldset disabled={disabled}>
-                    <label>Payout (mUSDC)<input name="payout" inputMode="decimal" defaultValue={formatUnits(payoutLimit, 6)} required /></label>
-                    <label>Decision notes<textarea name="decision" rows={3} required /></label>
-                    <button type="submit" className="button button-solid">Approve claim</button>
-                  </fieldset>
-                </form>
+                <ApproveClaimForm key={pending.id.toString()} reserve={device.reserveRemaining} disabled={disabled}
+                  onSubmit={(event) => void submit(event, "approve")} />
                 <form method="post" className="workspace-form" aria-label="Reject claim" onSubmit={(event) => void submit(event, "reject")}>
                   <fieldset disabled={disabled}>
                     <label>Rejection reason<textarea name="decision" rows={3} required /></label>
@@ -154,5 +153,56 @@ function ArbiterPassport({ record, address, timestamp, fallbackDelay, disabled, 
         <PassportHistories claims={claims} history={history} />
       </details>
     </article>
+  );
+}
+
+function PrivateClaimDetails({ address, passportId, claimId, disabled }: {
+  address: string; passportId: bigint; claimId: bigint; disabled: boolean;
+}) {
+  const [details, setDetails] = useState<ClaimDetails | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function review() {
+    setLoading(true);
+    setError(null);
+    try {
+      setDetails(await fetchClaimDetails(address, passportId, claimId));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not open the claim details.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="workspace-block">
+      {details ? <dl className="record-amounts">
+        <div><dt>Fault category</dt><dd>{faultCategories[details.category]}</dd></div>
+        <div><dt>Problem description</dt><dd className="claim-description">{details.description}</dd></div>
+      </dl> : <button type="button" className="button record-button" disabled={disabled || loading} onClick={() => void review()}>
+        {loading ? "Opening claim details…" : "Review claim details"}
+      </button>}
+      {error && <p className="record-hint" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function ApproveClaimForm({ reserve, disabled, onSubmit }: {
+  reserve: bigint; disabled: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  const [cost, setCost] = useState("");
+  const eligibleCost = parseMockUsdc(cost);
+  const payout = eligibleCost === null ? null : eligibleCost < reserve ? eligibleCost : reserve;
+  return (
+    <form method="post" className="workspace-form" aria-label="Approve claim" onSubmit={onSubmit}>
+      <fieldset disabled={disabled}>
+        <label>Eligible repair cost (mUSDC)<input name="eligibleCost" inputMode="decimal" placeholder="12.00" required
+          value={cost} onChange={(event) => setCost(event.target.value)} /></label>
+        <p className="record-hint" aria-live="polite">Estimated payout {payout === null ? "—" : formatMockUsdc(payout)}</p>
+        <label>Decision notes<textarea name="decision" rows={3} required /></label>
+        <button type="submit" className="button button-solid">Approve claim</button>
+      </fieldset>
+    </form>
   );
 }

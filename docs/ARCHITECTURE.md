@@ -23,11 +23,11 @@ The Next.js App Router serves the landing page, public passport verification, an
 | `frontend/contracts/` | Local contract addresses and ABIs from the deployment script. |
 | `frontend/public/images/` | Bundled landing page photography. |
 
-Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use `npm.cmd run typecheck` to check TypeScript and `npm.cmd run build` to verify production output. Manrope and the hero image are served locally.
+Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use the Node.js version range in `frontend/package.json` for built-in SQLite support. Use `npm.cmd run typecheck` to check TypeScript and `npm.cmd run build` to verify production output. Manrope and the hero image are served locally.
 
 ### Wallet and contract access
 
-`frontend/lib/blockchain.ts` imports the addresses and ABIs from `frontend/contracts/31337.json`. Its `JsonRpcProvider` reads the fee, reserves, and balances from Hardhat Local. Its `BrowserProvider` connects to the injected wallet and checks both chain ID and the selected account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The reusable transaction hook tracks a submitted hash through confirmation using the local RPC, then refreshes balances after a successful receipt.
+`frontend/lib/blockchain.ts` imports the addresses and ABIs from `frontend/contracts/31337.json`. It also checks the deployed bytecode hashes when they are present in the bundle. Its `JsonRpcProvider` reads the fee, reserves, and balances from Hardhat Local. Its `BrowserProvider` connects to the injected wallet and checks both chain ID and the selected account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The reusable transaction hook tracks a submitted hash through confirmation using the local RPC, then refreshes balances after a successful receipt.
 
 | Term | What it does here |
 | --- | --- |
@@ -56,7 +56,7 @@ The registration form shows the reserve, fee, and total funding. It checks selle
 
 ### Owner dashboard
 
-`/owner` discovers passport IDs from incoming ERC-721 `Transfer` events and checks each current holder at the same block. It reads claim and repair histories for the connected wallet's passports. Remaining days, claim eligibility, and transfer availability reflect the latest observed block. The browser uploads a selected claim document and sends its hash and the requested amount in `fileClaim`.
+`/owner` discovers passport IDs from incoming ERC-721 `Transfer` events and checks each current holder at the same block. It reads claim and repair histories for the connected wallet's passports. Remaining days, claim eligibility, and transfer availability reflect the latest observed block. The buyer selects a fault category, describes the issue, and attaches evidence. The browser stages the private details and file, then submits the two returned hashes in `fileClaim`.
 
 Owners transfer via `safeTransferFrom` after first-sale activation and once any pending claim is resolved. The contract enforces those restrictions. The same passport, original dates, remaining reserve, and history pass to the recipient. The workspace tracks transaction receipts and refreshes ownership and coverage after confirmation.
 
@@ -64,7 +64,9 @@ Owners transfer via `safeTransferFrom` after first-sale activation and once any 
 
 `/arbiter` uses original `DeviceRegistered` assignments and reads pending claims and repair histories at a single block. Primary arbiters can decide eligible claims immediately. Fallback arbiters use the contract's seven-day delay, measured from the claim filing block timestamp. A change to current arbiter approval affects new assignments. Existing assignments follow the original contract rules.
 
-Assigned arbiters can open stored documents or compare local copies against the on-chain SHA-256 hashes. Matching text is previewed in the browser, and supported PDFs and images can open locally. The browser hashes decision notes and rejection reasons. Completed repair documents are uploaded before signing the transaction that records their hash.
+An assigned human arbiter opens the private fault details and supporting documents, inspects the device, and decides whether its warranty covers the fault. For an approved repair the arbiter records the eligible cost and sees a payout preview capped by the current device reserve. The contract recalculates that cap when settling. Public history shows the eligible repair cost and actual payment for approved claims. The browser hashes decision notes and rejection reasons. Completed repair documents are uploaded before signing the transaction that records their hash.
+
+Assigned arbiters can also compare local copies of documents against the on-chain SHA-256 hashes. Matching text is previewed in the browser, and supported PDFs and images can open locally.
 
 `/admin` reads contract ownership, the current fee, the treasury token balance, locked reserves, and registration, claim, and approval events. The contract owner can approve or disable a seller or arbiter for future registrations and assignments, and update the fee. The controls follow the connected role, and the contract enforces `onlyOwner` on each write.
 
@@ -75,14 +77,35 @@ The Node route handlers under `/api/evidence` use a server-issued wallet challen
 | Document | Upload permission | Read permission |
 | --- | --- | --- |
 | Inspection and warranty terms | Approved registration seller | Original seller, current holder, and assigned arbiters |
-| Claim evidence | Current holder with active coverage and no pending claim | Original claimant and assigned arbiters, including after resale |
+| Claim details and evidence | Current holder with active coverage and no pending claim | Original claimant and assigned arbiters, including after resale |
 | Repair record | Assigned arbiter eligible to record the repair | Original seller, current holder, and assigned arbiters |
 
 Uploads accept PDF, PNG, JPEG, WebP, and UTF-8 text up to 5 MiB per file. Warranty terms use UTF-8 text. The server checks content and calculates SHA-256 before writing the exact bytes by uploader and digest. The browser checks those hashes before signing. For reads, the server gets the authorized uploader and digest from the contract and verifies the stored bytes against that digest. The dashboard repeats the check before showing or downloading the document. The same comparison works with an existing local copy.
 
+The server also validates the fault category and the 2,000-character description limit. Schema version 1 creates `claim_details` in `claim-details.sqlite` using `node:sqlite`. Each row is scoped to the chain, vault, passport, claimant, and evidence hash. The server uses those values, the category, description, and a random salt to derive a versioned SHA-256 commitment. A repeated upload with the same scope and details reuses its hash. An authorized read follows an existing on-chain claim and recomputes the commitment before returning the details. The contract validates that both commitments are present. The arbiter evaluates the underlying material.
+
 The default directory is `frontend/.warrantyvault-private/` when the app runs from `frontend/`. Git and production file tracing exclude it. `WARRANTYVAULT_DATA_DIR` can point to an absolute private directory outside the app's public and build directories. The server normally uses the Hardhat RPC in the deployment bundle. `WARRANTYVAULT_RPC_URL` can point the backend to the same deployment when its RPC address differs from the browser's.
 
-Keep the private directory and its `imei.key` together when backing up or moving the app. The default store uses local files and relies on the operating system's filesystem permissions. Sessions run in one app process and expire on restart. Unlinked uploads can remain on disk if a transaction is abandoned. Earlier registrations that lack stored files can still be verified from a local copy. Consumers of the public lookup see only on-chain data.
+Keep the private directory, its `claim-details.sqlite` database, and `imei.key` together when backing up or moving the app. The store relies on the operating system's filesystem permissions. Sessions run in one app process and expire on restart. Unlinked uploads and claim drafts can remain on disk if a transaction is abandoned. Earlier registrations that lack stored files can still be verified from a local copy. Consumers of the public lookup see only on-chain data.
+
+### Local end-to-end test
+
+`frontend/test/local-e2e.test.cjs` exercises the production build through Chrome and verifies the resulting balances and contract state. Playwright Core uses installed Google Chrome. A test wallet submits transactions and signs evidence messages through unlocked Hardhat development accounts. Expected contract reverts are checked with `staticCall` using the intended sender. [Playwright browser channels](https://playwright.dev/docs/browsers#google-chrome--microsoft-edge)
+
+The fixture starts fresh Hardhat and Next.js processes on separate loopback ports. It deploys the compiled contracts at the addresses and block numbers in the local frontend bundle. It then builds a temporary frontend copy with the diagnosis ABI and that chain's RPC and bytecode hashes. The fixture keeps its documents, SQLite database, and commitment key in temporary storage and clears them after shutting down its processes.
+
+With Google Chrome and both packages' npm dependencies installed, run these commands from the repository root.
+
+```powershell
+Push-Location blockchain
+npm.cmd exec -- hardhat compile
+Pop-Location
+Push-Location frontend
+npm.cmd run test:e2e
+Pop-Location
+```
+
+The command exercises registration, wallet-free verification, activation, a 12 mUSDC diagnosis and payout, resale, and the 8 mUSDC expiry refund. It also verifies a 30 mUSDC diagnosis capped at a 20 mUSDC reserve, private-detail access, commitment integrity, and upload validation.
 
 ## Blockchain development networks
 
@@ -108,7 +131,9 @@ npm.cmd exec --offline -- hardhat run --no-compile scripts/deploy.js --network l
 npm.cmd exec --offline -- hardhat run --no-compile scripts/seed.js --network localhost
 ```
 
-`deploy.js` deploys a matched MockUSDC and WarrantyVault pair with a 2 mUSDC initial registration fee. It writes `blockchain/deployments/31337.json` with the public role addresses, deployment transaction hashes and blocks, and hashes used to identify the chain and contract builds. It also exports `frontend/contracts/31337.json` with the RPC settings, contract addresses, and their ABIs. The script checks the genesis block and deployed bytecode before reusing the pair. After a node reset or a new build, rerun deployment and seeding to regenerate both files.
+`deploy.js` deploys a matched MockUSDC and WarrantyVault pair with a 2 mUSDC initial registration fee. It writes `blockchain/deployments/31337.json` with the public role addresses, deployment transaction hashes and blocks, and hashes used to identify the chain and contract builds. It also exports `frontend/contracts/31337.json` with the RPC settings, contract addresses, deployed bytecode hashes, and ABIs. The script checks the genesis block and deployed bytecode before reusing the pair. After a node reset or an approved deployment change, rerun deployment and seeding to regenerate both files.
+
+`frontend/contracts/WarrantyVault.abi.json` is the diagnosis ABI without deployment coordinates. Regenerate it after compiling with `node scripts/export-vault-abi.js` from `blockchain/`. The current local demo bundle still points to the earlier vault. The app can read its existing claim history, and the new claim actions require a matching diagnosis-enabled deployment. The contract is immutable. Existing passports, claims, and funds stay with their original vault when a new pair is deployed.
 
 The first seven unlocked Hardhat accounts are the admin, seller, buyer, primary arbiter, fallback arbiter, second buyer, and treasury, in that order. `seed.js` checks their local test ETH balances, approves the seller and both arbiters, and uses the MockUSDC faucet when the seller's balance falls below the cost of one 20 mUSDC demo reserve plus the current fee. The buyer wallets use their local test ETH for gas. The treasury receives registration fees once devices are registered.
 
@@ -215,9 +240,10 @@ struct Claim {
     uint256 tokenId;
     address claimant;
     bytes32 evidenceHash;
-    uint256 requestedAmount;
+    bytes32 detailsHash;
     uint256 filedAt;
     ClaimStatus status;
+    uint256 eligibleRepairCost;
     uint256 approvedAmount;
     bytes32 decisionHash;
     address resolvedBy;
@@ -266,9 +292,9 @@ Use OpenZeppelin 5's ERC-721 `_update` hook to enforce activation and the pendin
 
 ### Claims, arbitration, and service history
 
-1. The current owner files with a nonzero evidence hash and an amount greater than zero and at most `reserveRemaining`. Filing requires an activated, unexpired warranty with no pending claim. The contract records the claimant address, filing time, and claim ID, and locks passport transfers and reserve withdrawal while that claim is pending.
+1. The current owner files with nonzero evidence and fault-details hashes. Filing requires an activated, unexpired warranty with a positive `reserveRemaining` and no pending claim. The contract records the claimant address, filing time, and claim ID, and locks passport transfers and reserve withdrawal while that claim is pending.
 2. The assigned primary arbiter can decide immediately. The assigned fallback can decide starting at `filedAt + 7 days`, while the primary remains eligible. A claimant cannot decide their own claim, even if their address is an assigned arbiter. The first eligible decision recorded ends the pending state.
-3. Approval requires a nonzero decision hash and a payout greater than zero, bounded by both the requested amount and the current reserve. The contract records the resolver, payout, and time, clears the pending claim slot, debits the device reserve, and sends the tokens directly to the recorded claimant. Rejection records a nonzero reason hash, resolver, and time, and clears the slot with zero payout. A resolved claim cannot be changed or settled again.
+3. An eligible human arbiter approves with a nonzero decision hash and a positive eligible repair cost. The contract records the eligible cost and computes `min(eligibleRepairCost, reserveRemaining)` as the actual payout. It records the resolver and time, clears the pending claim slot, debits the device reserve and aggregate totals by the payout, and sends that amount directly to the recorded claimant. Rejection records a nonzero reason hash, resolver, and time, and clears the slot with zero payout. A resolved claim cannot be changed or settled again.
 4. Claims filed before expiry remain eligible for resolution after expiry. There is no automatic dismissal or final timeout. The buyer keeps the right to a decision if arbitration takes longer than the warranty period. If both arbiters are unavailable, the seller's unused reserve stays locked until an eligible arbiter decides the claim. The admin has no substitute settlement power in this design.
 5. Either assigned arbiter can append a completed repair record for a registered or activated passport, including after expiry. Service records include a nonzero document hash, the recorder's address, and the timestamp. A current owner cannot authenticate their own passport's service record. A claim decision and a repair record are separate actions.
 
@@ -282,7 +308,7 @@ Use OpenZeppelin 5's ERC-721 `_update` hook to enforce activation and the pendin
 
 ### Interface and events
 
-The constructor takes `(address initialOwner, IERC20 paymentToken_, address feeRecipient_, uint256 initialFee)`. It sets the NFT name to `WarrantyVault Passport` and symbol to `WVP`, and checks that the payment token is a contract and the treasury is a nonzero address distinct from the vault. The interface below describes the planned ABI and its inherited ERC-721 methods.
+The constructor takes `(address initialOwner, IERC20 paymentToken_, address feeRecipient_, uint256 initialFee)`. It sets the NFT name to `WarrantyVault Passport` and symbol to `WVP`, and checks that the payment token is a contract and the treasury is a nonzero address distinct from the vault. The interface below lists the vault's domain-specific methods and events. OpenZeppelin supplies the inherited ERC-721 interface.
 
 ```solidity
 interface IWarrantyVaultDesign is IERC721 {
@@ -297,11 +323,11 @@ interface IWarrantyVaultDesign is IERC721 {
     event RegistrationCancelled(uint256 indexed tokenId, address indexed seller, uint256 refunded);
     event ClaimFiled(
         uint256 indexed claimId, uint256 indexed tokenId, address indexed claimant,
-        bytes32 evidenceHash, uint256 requestedAmount, uint256 filedAt
+        bytes32 evidenceHash, bytes32 detailsHash, uint256 filedAt
     );
     event ClaimResolved(
         uint256 indexed claimId, uint256 indexed tokenId, address indexed arbiter,
-        ClaimStatus status, uint256 approvedAmount, bytes32 decisionHash, uint256 resolvedAt
+        ClaimStatus status, uint256 eligibleRepairCost, uint256 approvedAmount, bytes32 decisionHash, uint256 resolvedAt
     );
     event ServiceRecordAdded(
         uint256 indexed tokenId, uint256 indexed recordIndex, address indexed arbiter,
@@ -318,8 +344,8 @@ interface IWarrantyVaultDesign is IERC721 {
     function cancelRegistration(uint256 tokenId) external;
     function withdrawReserve(uint256 tokenId) external;
 
-    function fileClaim(uint256 tokenId, bytes32 evidenceHash, uint256 amount) external returns (uint256 claimId);
-    function approveClaim(uint256 claimId, uint256 amount, bytes32 decisionHash) external;
+    function fileClaim(uint256 tokenId, bytes32 evidenceHash, bytes32 detailsHash) external returns (uint256 claimId);
+    function approveDiagnosedClaim(uint256 claimId, uint256 eligibleRepairCost, bytes32 decisionHash) external;
     function rejectClaim(uint256 claimId, bytes32 reasonHash) external;
     function addServiceRecord(uint256 tokenId, bytes32 recordHash) external;
 
@@ -357,8 +383,8 @@ The table traces a 90-day warranty with 20 mUSDC coverage and an illustrative 2 
 | --- | --- |
 | ShopX registers and pays 22 mUSDC | ShopX holds the NFT. The reserve is 20 and the treasury receives 2. The warranty clock has yet to start. |
 | ShopX activates at time `t` for Buyer A | Buyer A holds the NFT. The expiry is `t + 90 days`, and the reserve is 20. |
-| Buyer A files for 12 | The reserve is still 20. A second filing, any passport transfer, and seller withdrawal are blocked while the claim is pending. |
-| The primary approves 12 or the fallback does so after seven days | Buyer A receives 12. The reserve is 8 and the transfer lock is lifted. A second settlement of this claim fails. |
+| Buyer A files fault details and evidence | The reserve is still 20. A second filing, any passport transfer, and seller withdrawal are blocked while the claim is pending. |
+| The primary approves an eligible repair cost of 12 | Buyer A receives 12. The reserve is 8 and the transfer lock is lifted. A second settlement of this claim fails. An eligible cost of 30 against the original 20 would pay 20. |
 | Buyer A resells to Buyer B on day 40 | Buyer B inherits the same expiry, reserve of 8, and history. Buyer A loses claim-filing authority. |
 | ShopX withdraws at or after expiry | ShopX receives the remaining 8 if no claim is pending. Buyer B keeps the passport and recorded history. |
 

@@ -6,11 +6,12 @@ import { DocumentReview } from "@/components/document-review";
 import { CoverageBadges, PassportFacts, PassportHistories } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { faultCategories, isFaultCategory, maxClaimDescriptionLength } from "@/lib/claim-details";
 import { evidenceFileAccept, evidenceProofs } from "@/lib/evidence";
-import { storePassportEvidence } from "@/lib/evidence-client";
+import { storeClaimEvidence } from "@/lib/evidence-client";
 import { claimRestriction, readOwnerDashboard, remainingWarrantyDays, transferRestriction, type OwnedPassport } from "@/lib/owner";
 import type { Passport } from "@/lib/passport";
-import { formText, parseMockUsdc, parseWalletAddress } from "@/lib/vault-inputs";
+import { formText, parseWalletAddress } from "@/lib/vault-inputs";
 import { useWalletWorkspace, type WorkspaceActivity } from "@/lib/use-wallet-workspace";
 
 type OwnerAction = "claim" | "transfer";
@@ -28,14 +29,14 @@ export function OwnerDashboard() {
       if (kind === "claim") {
         const restriction = claimRestriction(passport);
         if (restriction) throw new Error(restriction);
-        const amount = parseMockUsdc(formText(form, "amount"));
-        if (amount === null || amount === 0n || amount > passport.device.reserveRemaining) {
-          throw new Error("Enter a positive claim amount within the remaining reserve, up to six decimal places.");
-        }
+        const category = formText(form, "category");
+        if (!isFaultCategory(category)) throw new Error("Choose a fault category.");
+        const description = formText(form, "description").trim();
+        if (!description || description.length > maxClaimDescriptionLength) throw new Error("Enter a fault description of up to 2,000 characters.");
         const evidence = form.get("evidence");
         if (!(evidence instanceof File) || evidence.size === 0) throw new Error("Select a claim evidence document.");
-        const evidenceHash = await storePassportEvidence(address, "claim", passport.id, evidence);
-        return (signer) => getLocalContracts(signer).vault.fileClaim(passport.id, evidenceHash, amount, overrides);
+        const { evidenceHash, detailsHash } = await storeClaimEvidence(address, passport.id, evidence, { category, description });
+        return (signer) => getLocalContracts(signer).vault.fileClaim(passport.id, evidenceHash, detailsHash, overrides);
       }
       const restriction = transferRestriction(passport);
       if (restriction) throw new Error(restriction);
@@ -48,7 +49,8 @@ export function OwnerDashboard() {
   const activityHasPassport = data?.records.some(({ passport }) => passport.id.toString() === activity?.target);
   return (
     <WalletWorkspace title="Owner dashboard" description="Manage your passports, repair coverage, and claims."
-      walletLabel="Buyer wallet" wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}>
+      walletLabel="Buyer wallet" accountLabel="Connected wallet"
+      wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}>
       {!activityHasPassport && <WorkspaceTransaction activity={activity} />}
       {!address && <p className="record-panel record-hint">Connect your buyer wallet on Hardhat Local to view its passports.</p>}
       {loading && !data && <p className="record-panel record-hint" role="status">Reading owned passports…</p>}
@@ -95,9 +97,16 @@ function OwnerPassport({ record, timestamp, disabled, activity, onAction }: {
           {claimBlock ? <p className="record-hint">{claimBlock}</p> : (
             <form method="post" className="workspace-form" onSubmit={(event) => void submit(event, "claim")}>
               <fieldset disabled={disabled}>
-                <label>Requested amount (mUSDC)<input name="amount" inputMode="decimal" placeholder="5.00" required /></label>
+                <div className="workspace-field">
+                  <label htmlFor={`fault-category-${id}`}>Fault category</label>
+                  <select id={`fault-category-${id}`} name="category" defaultValue="" required>
+                    <option value="" disabled>Choose a category</option>
+                    {Object.entries(faultCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </div>
+                <label>Problem description<textarea name="description" rows={3} maxLength={maxClaimDescriptionLength} required /></label>
                 <label>Claim evidence<input name="evidence" type="file" accept={evidenceFileAccept} required /></label>
-                <p className="record-hint">The app saves the evidence privately and files its hash on-chain. Filing locks transfers until the claim is resolved.</p>
+                <p className="record-hint">Your assigned arbiter will review the fault and evidence. Filing locks transfers until the claim is resolved.</p>
                 <button type="submit" className="button button-solid">Submit claim</button>
               </fieldset>
             </form>

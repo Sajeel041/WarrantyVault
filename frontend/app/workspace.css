@@ -46,6 +46,7 @@
 }
 
 .workspace-form textarea { resize: vertical; }
+.claim-description { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 400; }
 .workspace-form :is(input, textarea, select):disabled { background: var(--paper); color: var(--muted); }
 .workspace-form input[type="file"] { font-size: .8rem; }
 .workspace-form input::file-selector-button { margin-right: .6rem; border-radius: .3rem; padding: .12rem .35rem; background: #e8f4e7; color: var(--green); font-weight: 800; }

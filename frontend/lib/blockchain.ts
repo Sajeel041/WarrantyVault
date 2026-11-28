@@ -4,6 +4,7 @@ import {
   FetchRequest,
   JsonRpcProvider,
   getAddress,
+  keccak256,
   toQuantity,
   type Block,
   type ContractRunner,
@@ -18,6 +19,10 @@ export const localChain = {
   id: BigInt(deployment.chainId),
   rpcUrl: deployment.rpcUrl,
 };
+
+export const diagnosisClaimsEnabled = deployment.contracts.WarrantyVault.abi.some(
+  ({ type, name }) => type === "function" && name === "approveDiagnosedClaim",
+);
 
 type WalletEvent = "accountsChanged" | "chainChanged" | "disconnect";
 
@@ -57,12 +62,15 @@ export async function withLocalProvider<T>(read: (provider: JsonRpcProvider) => 
 
 async function getLiveContracts(provider: Provider) {
   const contracts = getLocalContracts(provider);
-  const tokenAddress = deployment.contracts.MockUSDC.address;
+  const { MockUSDC, WarrantyVault } = deployment.contracts;
   const [tokenCode, vaultCode] = await Promise.all([
-    provider.getCode(tokenAddress),
-    provider.getCode(deployment.contracts.WarrantyVault.address),
+    provider.getCode(MockUSDC.address),
+    provider.getCode(WarrantyVault.address),
   ]);
-  if (tokenCode === "0x" || vaultCode === "0x" || getAddress(await contracts.vault.paymentToken()) !== tokenAddress) {
+  if (tokenCode === "0x" || vaultCode === "0x" ||
+      ("codeHash" in MockUSDC && keccak256(tokenCode) !== MockUSDC.codeHash) ||
+      ("codeHash" in WarrantyVault && keccak256(vaultCode) !== WarrantyVault.codeHash) ||
+      getAddress(await contracts.vault.paymentToken()) !== MockUSDC.address) {
     throw new Error("The local deployment is missing or out of date. Deploy and seed the contracts again.");
   }
   return contracts;

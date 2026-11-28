@@ -61,15 +61,17 @@ export function PassportHistories({ claims, history }: PassportHistory) {
                     </RecordBadge>
                   </div>
                   <p className="record-hint">Filed {formatBlockDate(claim.filedAt)}</p>
-                  <dl className="record-amounts">
-                    <div><dt>Requested</dt><dd>{formatMockUsdc(claim.requestedAmount)}</dd></div>
-                    {!pending && <div><dt>Paid</dt><dd>{formatMockUsdc(claim.approvedAmount)}</dd></div>}
-                  </dl>
+                  {!pending && <dl className="record-amounts">
+                    {status === ClaimStatus.Approved && claim.eligibleRepairCost !== undefined &&
+                      <div><dt>Eligible repair cost</dt><dd>{formatMockUsdc(claim.eligibleRepairCost)}</dd></div>}
+                    <div><dt>Paid</dt><dd>{formatMockUsdc(claim.approvedAmount)}</dd></div>
+                  </dl>}
                   <details className="record-proofs">
                     <summary>Claim details</summary>
                     <dl>
                       <div><dt>Claimant</dt><dd><code>{claim.claimant}</code></dd></div>
                       <div><dt>Evidence hash</dt><dd><code>{claim.evidenceHash}</code></dd></div>
+                      {claim.detailsHash && <div><dt>Claim details hash</dt><dd><code>{claim.detailsHash}</code></dd></div>}
                       {!pending && <>
                         <div><dt>Resolved</dt><dd>{formatBlockDate(claim.resolvedAt)}</dd></div>
                         <div><dt>Deciding arbiter</dt><dd><code>{claim.resolvedBy}</code></dd></div>

@@ -477,9 +477,9 @@ describe("WarrantyVault", function () {
   });
 
   describe("claim filing and arbitration", function () {
-    const requestedAmount = ethers.parseUnits("15", 6);
     const payout = ethers.parseUnits("12", 6);
     const evidenceHash = ethers.id("sample-claim-evidence");
+    const detailsHash = ethers.id("sample-claim-details");
     const decisionHash = ethers.id("sample-approved-claim");
     const reasonHash = ethers.id("sample-rejected-claim");
     const fallbackDelay = 7n * 24n * 60n * 60n;
@@ -490,8 +490,8 @@ describe("WarrantyVault", function () {
       await (await vault.connect(seller).startWarranty(1n, buyer.address)).wait();
     });
 
-    async function fileClaim(amount = requestedAmount) {
-      return (await vault.connect(buyer).fileClaim(1n, evidenceHash, amount)).wait();
+    async function fileClaim() {
+      return (await vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash)).wait();
     }
 
     it("records and exposes a pending claim without paying out any reserve", async function () {
@@ -506,7 +506,7 @@ describe("WarrantyVault", function () {
       assert.equal(event.args.tokenId, 1n);
       assert.equal(event.args.claimant, buyer.address);
       assert.equal(event.args.evidenceHash, evidenceHash);
-      assert.equal(event.args.requestedAmount, requestedAmount);
+      assert.equal(event.args.detailsHash, detailsHash);
       assert.equal(event.args.filedAt, BigInt(block.timestamp));
 
       const claim = await vault.connect(outsider).getClaim(1n);
@@ -514,9 +514,10 @@ describe("WarrantyVault", function () {
       assert.equal(claim.tokenId, 1n);
       assert.equal(claim.claimant, buyer.address);
       assert.equal(claim.evidenceHash, evidenceHash);
-      assert.equal(claim.requestedAmount, requestedAmount);
+      assert.equal(claim.detailsHash, detailsHash);
       assert.equal(claim.filedAt, BigInt(block.timestamp));
       assert.equal(claim.status, 1n); // Pending
+      assert.equal(claim.eligibleRepairCost, 0n);
       assert.equal(claim.approvedAmount, 0n);
       assert.equal(claim.resolvedAt, 0n);
 
@@ -536,14 +537,14 @@ describe("WarrantyVault", function () {
         await vault.connect(seller).registerDevice({ ...registration, imeiCommitment: ethers.id("unsold-device") })
       ).wait();
 
-      await assert.rejects(vault.connect(seller).fileClaim(2n, evidenceHash, payout), /DeviceNotActivated/);
+      await assert.rejects(vault.connect(seller).fileClaim(2n, evidenceHash, detailsHash), /DeviceNotActivated/);
       assert.equal((await vault.getClaims(2n)).length, 0);
     });
 
     it("requires the current owner even if another wallet can transfer the NFT", async function () {
       await (await vault.connect(buyer).approve(outsider.address, 1n)).wait();
-      await assert.rejects(vault.connect(outsider).fileClaim(1n, evidenceHash, payout), /NotPassportOwner/);
-      await assert.rejects(vault.connect(seller).fileClaim(1n, evidenceHash, payout), /NotPassportOwner/);
+      await assert.rejects(vault.connect(outsider).fileClaim(1n, evidenceHash, detailsHash), /NotPassportOwner/);
+      await assert.rejects(vault.connect(seller).fileClaim(1n, evidenceHash, detailsHash), /NotPassportOwner/);
       assert.equal((await vault.getClaims(1n)).length, 0);
     });
 
@@ -551,23 +552,22 @@ describe("WarrantyVault", function () {
       const { device } = await vault.getPassport(1n);
       await ethers.provider.send("evm_setNextBlockTimestamp", [Number(device.expiresAt)]);
       await assert.rejects(
-        vault.connect(buyer).fileClaim(1n, evidenceHash, payout, { gasLimit: 500_000n }),
+        vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash, { gasLimit: 500_000n }),
         /WarrantyExpired/,
       );
       assert.equal((await vault.getClaims(1n)).length, 0);
     });
 
-    it("requires evidence and a positive requested amount within the reserve", async function () {
+    it("requires both evidence and fault details commitments", async function () {
       const buyerVault = vault.connect(buyer);
-      await assert.rejects(buyerVault.fileClaim(1n, ethers.ZeroHash, payout), /InvalidEvidenceHash/);
-      await assert.rejects(buyerVault.fileClaim(1n, evidenceHash, 0n), /InvalidClaimAmount/);
-      await assert.rejects(buyerVault.fileClaim(1n, evidenceHash, reserve + 1n), /InvalidClaimAmount/);
+      await assert.rejects(buyerVault.fileClaim(1n, ethers.ZeroHash, detailsHash), /InvalidEvidenceHash/);
+      await assert.rejects(buyerVault.fileClaim(1n, evidenceHash, ethers.ZeroHash), /InvalidClaimDetailsHash/);
       assert.equal((await vault.getPassport(1n)).device.pendingClaimId, 0n);
     });
 
     it("allows only one pending claim per passport", async function () {
       await fileClaim();
-      await assert.rejects(vault.connect(buyer).fileClaim(1n, evidenceHash, payout), /ClaimAlreadyPending/);
+      await assert.rejects(vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash), /ClaimAlreadyPending/);
       assert.equal((await vault.getPassport(1n)).device.pendingClaimId, 1n);
       assert.equal((await vault.getClaims(1n)).length, 1);
     });
@@ -597,7 +597,7 @@ describe("WarrantyVault", function () {
     it("pays the claimant from the reserve and passes the remaining coverage to the resale buyer", async function () {
       await fileClaim();
       const sellerBalance = await token.balanceOf(seller.address);
-      const receipt = await (await vault.connect(primaryArbiter).approveClaim(1n, payout, decisionHash)).wait();
+      const receipt = await (await vault.connect(primaryArbiter).approveDiagnosedClaim(1n, payout, decisionHash)).wait();
       const block = await ethers.provider.getBlock(receipt.blockNumber);
       const event = receipt.logs.find(
         (log) => log.address === vaultAddress && log.fragment?.name === "ClaimResolved",
@@ -607,12 +607,14 @@ describe("WarrantyVault", function () {
       assert.equal(event.args.tokenId, 1n);
       assert.equal(event.args.arbiter, primaryArbiter.address);
       assert.equal(event.args.status, 2n); // Approved
+      assert.equal(event.args.eligibleRepairCost, payout);
       assert.equal(event.args.approvedAmount, payout);
       assert.equal(event.args.decisionHash, decisionHash);
       assert.equal(event.args.resolvedAt, BigInt(block.timestamp));
 
       const claim = await vault.getClaim(1n);
       assert.equal(claim.status, 2n); // Approved
+      assert.equal(claim.eligibleRepairCost, payout);
       assert.equal(claim.approvedAmount, payout);
       assert.equal(claim.decisionHash, decisionHash);
       assert.equal(claim.resolvedBy, primaryArbiter.address);
@@ -638,12 +640,8 @@ describe("WarrantyVault", function () {
       assert.deepEqual(Array.from(resold.device), Array.from(settled.device));
       assert.equal((await vault.getClaim(1n)).claimant, buyer.address);
 
-      await assert.rejects(vault.connect(buyer).fileClaim(1n, evidenceHash, 1n), /NotPassportOwner/);
-      await assert.rejects(
-        vault.connect(resaleBuyer).fileClaim(1n, evidenceHash, reserve - payout + 1n),
-        /InvalidClaimAmount/,
-      );
-      await (await vault.connect(resaleBuyer).fileClaim(1n, evidenceHash, reserve - payout)).wait();
+      await assert.rejects(vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash), /NotPassportOwner/);
+      await (await vault.connect(resaleBuyer).fileClaim(1n, evidenceHash, detailsHash)).wait();
       assert.equal((await vault.getClaim(2n)).claimant, resaleBuyer.address);
     });
 
@@ -653,6 +651,7 @@ describe("WarrantyVault", function () {
 
       const claim = await vault.getClaim(1n);
       assert.equal(claim.status, 3n); // Rejected
+      assert.equal(claim.eligibleRepairCost, 0n);
       assert.equal(claim.approvedAmount, 0n);
       assert.equal(claim.decisionHash, reasonHash);
       assert.equal(claim.resolvedBy, primaryArbiter.address);
@@ -664,17 +663,16 @@ describe("WarrantyVault", function () {
       assert.equal(await token.balanceOf(buyer.address), 0n);
 
       await fileClaim();
-      await assert.rejects(vault.connect(primaryArbiter).approveClaim(1n, payout, decisionHash), /ClaimNotPending/);
+      await assert.rejects(vault.connect(primaryArbiter).approveDiagnosedClaim(1n, payout, decisionHash), /ClaimNotPending/);
       assert.deepEqual(Array.from(await vault.getClaims(1n), (item) => item.id), [1n, 2n]);
       assert.equal((await vault.getPassport(1n)).device.pendingClaimId, 2n);
     });
 
-    it("requires a decision hash and a positive approval within the requested amount", async function () {
+    it("requires a decision hash and a positive eligible repair cost", async function () {
       await fileClaim();
       const arbiterVault = vault.connect(primaryArbiter);
-      await assert.rejects(arbiterVault.approveClaim(1n, 0n, decisionHash), /InvalidPayoutAmount/);
-      await assert.rejects(arbiterVault.approveClaim(1n, requestedAmount + 1n, decisionHash), /InvalidPayoutAmount/);
-      await assert.rejects(arbiterVault.approveClaim(1n, payout, ethers.ZeroHash), /InvalidDecisionHash/);
+      await assert.rejects(arbiterVault.approveDiagnosedClaim(1n, 0n, decisionHash), /InvalidEligibleRepairCost/);
+      await assert.rejects(arbiterVault.approveDiagnosedClaim(1n, payout, ethers.ZeroHash), /InvalidDecisionHash/);
       await assert.rejects(arbiterVault.rejectClaim(1n, ethers.ZeroHash), /InvalidDecisionHash/);
       assert.equal((await vault.getClaim(1n)).status, 1n); // Pending
       assert.equal((await vault.getPassport(1n)).device.pendingClaimId, 1n);
@@ -684,8 +682,8 @@ describe("WarrantyVault", function () {
     it("prevents a second decision or payout on an approved claim", async function () {
       await fileClaim();
       const arbiterVault = vault.connect(primaryArbiter);
-      await (await arbiterVault.approveClaim(1n, payout, decisionHash)).wait();
-      await assert.rejects(arbiterVault.approveClaim(1n, payout, decisionHash), /ClaimNotPending/);
+      await (await arbiterVault.approveDiagnosedClaim(1n, payout, decisionHash)).wait();
+      await assert.rejects(arbiterVault.approveDiagnosedClaim(1n, payout, decisionHash), /ClaimNotPending/);
       await assert.rejects(arbiterVault.rejectClaim(1n, reasonHash), /ClaimNotPending/);
       assert.equal(await token.balanceOf(buyer.address), payout);
       assert.equal(await vault.totalReserved(), reserve - payout);
@@ -694,9 +692,9 @@ describe("WarrantyVault", function () {
     it("limits settlement to the assigned arbiters", async function () {
       await fileClaim();
       await (await vault.setArbiter(outsider.address, true)).wait();
-      await assert.rejects(vault.approveClaim(1n, payout, decisionHash), /NotAssignedArbiter/);
+      await assert.rejects(vault.approveDiagnosedClaim(1n, payout, decisionHash), /NotAssignedArbiter/);
       await assert.rejects(vault.connect(seller).rejectClaim(1n, reasonHash), /NotAssignedArbiter/);
-      await assert.rejects(vault.connect(outsider).approveClaim(1n, payout, decisionHash), /NotAssignedArbiter/);
+      await assert.rejects(vault.connect(outsider).approveDiagnosedClaim(1n, payout, decisionHash), /NotAssignedArbiter/);
       assert.equal((await vault.getClaim(1n)).status, 1n); // Pending
     });
 
@@ -709,11 +707,11 @@ describe("WarrantyVault", function () {
 
       await ethers.provider.send("evm_setNextBlockTimestamp", [Number(eligibleAt - 1n)]);
       await ethers.provider.send("evm_mine", []);
-      await assert.rejects(fallbackVault.approveClaim.staticCall(1n, payout, decisionHash), /FallbackNotEligible/);
+      await assert.rejects(fallbackVault.approveDiagnosedClaim.staticCall(1n, payout, decisionHash), /FallbackNotEligible/);
       await assert.rejects(fallbackVault.rejectClaim.staticCall(1n, reasonHash), /FallbackNotEligible/);
 
       await ethers.provider.send("evm_setNextBlockTimestamp", [Number(eligibleAt)]);
-      await (await fallbackVault.approveClaim(1n, payout, decisionHash, { gasLimit: 500_000n })).wait();
+      await (await fallbackVault.approveDiagnosedClaim(1n, payout, decisionHash, { gasLimit: 500_000n })).wait();
       const claim = await vault.getClaim(1n);
       assert.equal(claim.resolvedBy, fallbackArbiter.address);
       assert.equal(claim.resolvedAt, eligibleAt);
@@ -738,7 +736,7 @@ describe("WarrantyVault", function () {
         /PassportTransferLocked/,
       );
 
-      await (await vault.connect(primaryArbiter).approveClaim(1n, payout, decisionHash)).wait();
+      await (await vault.connect(primaryArbiter).approveDiagnosedClaim(1n, payout, decisionHash)).wait();
       assert.equal((await vault.getPassport(1n)).device.pendingClaimId, 0n);
       assert.equal(await token.balanceOf(buyer.address), payout);
     });
@@ -746,9 +744,9 @@ describe("WarrantyVault", function () {
     it("prevents self-settlement and lets the fallback reject after the delay", async function () {
       await (await vault.connect(buyer).transferFrom(buyer.address, primaryArbiter.address, 1n)).wait();
       const arbiterVault = vault.connect(primaryArbiter);
-      await (await arbiterVault.fileClaim(1n, evidenceHash, requestedAmount)).wait();
+      await (await arbiterVault.fileClaim(1n, evidenceHash, detailsHash)).wait();
 
-      await assert.rejects(arbiterVault.approveClaim(1n, payout, decisionHash), /ClaimantCannotArbitrate/);
+      await assert.rejects(arbiterVault.approveDiagnosedClaim(1n, payout, decisionHash), /ClaimantCannotArbitrate/);
       await assert.rejects(arbiterVault.rejectClaim(1n, reasonHash), /ClaimantCannotArbitrate/);
       assert.equal((await vault.getPassport(1n)).device.pendingClaimId, 1n);
       assert.equal(await vault.totalReserved(), reserve);
@@ -766,24 +764,24 @@ describe("WarrantyVault", function () {
       await (await vault.setArbiter(primaryArbiter.address, false)).wait();
       await fileClaim();
 
-      await (await vault.connect(primaryArbiter).approveClaim(1n, payout, decisionHash)).wait();
+      await (await vault.connect(primaryArbiter).approveDiagnosedClaim(1n, payout, decisionHash)).wait();
       assert.equal(await vault.approvedArbiters(primaryArbiter.address), false);
       assert.equal((await vault.getClaim(1n)).resolvedBy, primaryArbiter.address);
     });
 
     it("marks the warranty exhausted when an approved payout uses the full reserve", async function () {
-      await fileClaim(reserve);
-      await (await vault.connect(primaryArbiter).approveClaim(1n, reserve, decisionHash)).wait();
+      await fileClaim();
+      await (await vault.connect(primaryArbiter).approveDiagnosedClaim(1n, reserve, decisionHash)).wait();
 
       const { device, coverageStatus } = await vault.getPassport(1n);
       assert.equal(coverageStatus, 2n); // Exhausted
       assert.equal(device.reserveRemaining, 0n);
       assert.equal(await vault.totalReserved(), 0n);
       assert.equal(await token.balanceOf(buyer.address), reserve);
-      await assert.rejects(vault.connect(buyer).fileClaim(1n, evidenceHash, 1n), /InvalidClaimAmount/);
+      await assert.rejects(vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash), /NoReserveRemaining/);
     });
 
-    it("leaves another passport's reserve fully backed after a payout", async function () {
+    it("caps an above-reserve diagnosis at the remaining reserve and protects a second passport's funds", async function () {
       const secondReserve = ethers.parseUnits("30", 6);
       await fundSeller(secondReserve + initialFee);
       await (
@@ -794,19 +792,29 @@ describe("WarrantyVault", function () {
         })
       ).wait();
       await fileClaim();
-      await (await vault.connect(primaryArbiter).approveClaim(1n, payout, decisionHash)).wait();
-
-      assert.equal((await vault.getPassport(1n)).device.reserveRemaining, reserve - payout);
+      await (await vault.connect(primaryArbiter).approveDiagnosedClaim(1n, payout, decisionHash)).wait();
+      await fileClaim();
+      const eligibleCost = ethers.MaxUint256;
+      const receipt = await (await vault.connect(primaryArbiter).approveDiagnosedClaim(2n, eligibleCost, decisionHash)).wait();
+      const resolved = receipt.logs.find((log) => log.fragment?.name === "ClaimResolved");
+      assert.equal(resolved.args.eligibleRepairCost, eligibleCost);
+      assert.equal(resolved.args.approvedAmount, reserve - payout);
+      const capped = await vault.getClaim(2n);
+      assert.equal(capped.eligibleRepairCost, eligibleCost);
+      assert.equal(capped.approvedAmount, reserve - payout);
+      assert.equal(await token.balanceOf(buyer.address), reserve);
+      assert.equal((await vault.sellerStats(seller.address)).paidToClaimants, reserve);
+      assert.equal((await vault.getPassport(1n)).device.reserveRemaining, 0n);
       assert.equal((await vault.getPassport(2n)).device.reserveRemaining, secondReserve);
       assert.equal((await vault.getClaims(2n)).length, 0);
-      assert.equal(await vault.totalReserved(), reserve - payout + secondReserve);
-      assert.equal(await token.balanceOf(vaultAddress), reserve - payout + secondReserve);
+      assert.equal(await vault.totalReserved(), secondReserve);
+      assert.equal(await token.balanceOf(vaultAddress), secondReserve);
     });
 
     it("rejects unknown claims and claim history reads for unknown passports", async function () {
       const arbiterVault = vault.connect(primaryArbiter);
       await assert.rejects(vault.getClaim(1n), /ClaimNotFound/);
-      await assert.rejects(arbiterVault.approveClaim(1n, payout, decisionHash), /ClaimNotFound/);
+      await assert.rejects(arbiterVault.approveDiagnosedClaim(1n, payout, decisionHash), /ClaimNotFound/);
       await assert.rejects(arbiterVault.rejectClaim(1n, reasonHash), /ClaimNotFound/);
       await assert.rejects(vault.getClaims(2n), /PassportNotFound/);
     });
@@ -815,6 +823,7 @@ describe("WarrantyVault", function () {
   describe("reserve refunds and repair history", function () {
     const payout = ethers.parseUnits("12", 6);
     const evidenceHash = ethers.id("refund-test-evidence");
+    const detailsHash = ethers.id("refund-test-details");
     const decisionHash = ethers.id("refund-test-decision");
     const repairHash = ethers.id("sample-repair-report");
 
@@ -845,8 +854,8 @@ describe("WarrantyVault", function () {
       });
 
       it("returns the unused reserve at the exact expiry and preserves the resold passport and history", async function () {
-        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, payout)).wait();
-        await (await vault.connect(primaryArbiter).approveClaim(1n, payout, decisionHash)).wait();
+        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash)).wait();
+        await (await vault.connect(primaryArbiter).approveDiagnosedClaim(1n, payout, decisionHash)).wait();
         assert.equal((await vault.getHistory(1n)).length, 0);
         await (await vault.connect(primaryArbiter).addServiceRecord(1n, repairHash)).wait();
         await (await vault.connect(buyer).transferFrom(buyer.address, resaleBuyer.address, 1n)).wait();
@@ -912,7 +921,7 @@ describe("WarrantyVault", function () {
       });
 
       it("keeps an expired reserve locked until the pending claim is resolved", async function () {
-        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, payout)).wait();
+        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash)).wait();
         const { device } = await vault.getPassport(1n);
         await mineAt(device.expiresAt);
 
@@ -930,8 +939,8 @@ describe("WarrantyVault", function () {
       });
 
       it("rejects a withdrawal after the reserve has been exhausted by a claim", async function () {
-        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, reserve)).wait();
-        await (await vault.connect(primaryArbiter).approveClaim(1n, reserve, decisionHash)).wait();
+        await (await vault.connect(buyer).fileClaim(1n, evidenceHash, detailsHash)).wait();
+        await (await vault.connect(primaryArbiter).approveDiagnosedClaim(1n, reserve, decisionHash)).wait();
         const { device } = await vault.getPassport(1n);
         await mineAt(device.expiresAt);
 

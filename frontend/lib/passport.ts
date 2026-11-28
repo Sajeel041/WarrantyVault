@@ -31,9 +31,10 @@ export type Claim = {
   tokenId: bigint;
   claimant: string;
   evidenceHash: string;
-  requestedAmount: bigint;
+  detailsHash?: string;
   filedAt: bigint;
   status: bigint;
+  eligibleRepairCost?: bigint;
   approvedAmount: bigint;
   decisionHash: string;
   resolvedBy: string;

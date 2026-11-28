@@ -54,9 +54,10 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         uint256 tokenId;
         address claimant;
         bytes32 evidenceHash;
-        uint256 requestedAmount;
+        bytes32 detailsHash;
         uint256 filedAt;
         ClaimStatus status;
+        uint256 eligibleRepairCost;
         uint256 approvedAmount;
         bytes32 decisionHash;
         address resolvedBy;
@@ -99,14 +100,14 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     error WarrantyExpired(uint256 tokenId);
     error ClaimAlreadyPending(uint256 tokenId, uint256 claimId);
     error InvalidEvidenceHash();
-    error InvalidClaimAmount(uint256 amount, uint256 reserveRemaining);
+    error InvalidClaimDetailsHash();
     error ClaimNotFound(uint256 claimId);
     error ClaimNotPending(uint256 claimId);
     error ClaimantCannotArbitrate(uint256 claimId);
     error NotAssignedArbiter(uint256 claimId, address caller);
     error FallbackNotEligible(uint256 claimId, uint256 eligibleAt);
     error InvalidDecisionHash();
-    error InvalidPayoutAmount(uint256 amount, uint256 requestedAmount, uint256 reserveRemaining);
+    error InvalidEligibleRepairCost();
     error WarrantyNotExpired(uint256 tokenId, uint256 expiresAt);
     error NoReserveRemaining(uint256 tokenId);
     error PassportCancelled(uint256 tokenId);
@@ -133,7 +134,7 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         uint256 indexed tokenId,
         address indexed claimant,
         bytes32 evidenceHash,
-        uint256 requestedAmount,
+        bytes32 detailsHash,
         uint256 filedAt
     );
     event ClaimResolved(
@@ -141,6 +142,7 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         uint256 indexed tokenId,
         address indexed arbiter,
         ClaimStatus status,
+        uint256 eligibleRepairCost,
         uint256 approvedAmount,
         bytes32 decisionHash,
         uint256 resolvedAt
@@ -317,14 +319,15 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
     }
 
     /// @notice Opens a claim against an activated passport's available reserve.
-    function fileClaim(uint256 tokenId, bytes32 evidenceHash, uint256 amount) external returns (uint256 claimId) {
+    function fileClaim(uint256 tokenId, bytes32 evidenceHash, bytes32 detailsHash) external returns (uint256 claimId) {
         Device storage device = _requireDevice(tokenId);
         if (device.state != DeviceState.Activated) revert DeviceNotActivated(tokenId);
         if (_ownerOf(tokenId) != msg.sender) revert NotPassportOwner(tokenId, msg.sender);
         if (block.timestamp >= device.expiresAt) revert WarrantyExpired(tokenId);
         if (device.pendingClaimId != 0) revert ClaimAlreadyPending(tokenId, device.pendingClaimId);
         if (evidenceHash == bytes32(0)) revert InvalidEvidenceHash();
-        if (amount == 0 || amount > device.reserveRemaining) revert InvalidClaimAmount(amount, device.reserveRemaining);
+        if (detailsHash == bytes32(0)) revert InvalidClaimDetailsHash();
+        if (device.reserveRemaining == 0) revert NoReserveRemaining(tokenId);
 
         claimId = _nextClaimId;
         _nextClaimId += 1;
@@ -334,33 +337,34 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         claim.tokenId = tokenId;
         claim.claimant = msg.sender;
         claim.evidenceHash = evidenceHash;
-        claim.requestedAmount = amount;
+        claim.detailsHash = detailsHash;
         claim.filedAt = block.timestamp;
         claim.status = ClaimStatus.Pending;
         device.pendingClaimId = claimId;
         _claimIdsByToken[tokenId].push(claimId);
 
-        emit ClaimFiled(claimId, tokenId, msg.sender, evidenceHash, amount, claim.filedAt);
+        emit ClaimFiled(claimId, tokenId, msg.sender, evidenceHash, detailsHash, claim.filedAt);
     }
 
-    /// @notice Resolves a pending claim and pays the recorded claimant from this device's reserve.
-    function approveClaim(uint256 claimId, uint256 amount, bytes32 decisionHash) external nonReentrant {
+    /// @notice Pays the recorded claimant the eligible repair cost, capped at this device's remaining reserve.
+    function approveDiagnosedClaim(uint256 claimId, uint256 eligibleRepairCost, bytes32 decisionHash) external nonReentrant {
         (Claim storage claim, Device storage device) = _requireResolvableClaim(claimId);
-        if (amount == 0 || amount > claim.requestedAmount || amount > device.reserveRemaining) {
-            revert InvalidPayoutAmount(amount, claim.requestedAmount, device.reserveRemaining);
-        }
+        if (eligibleRepairCost == 0) revert InvalidEligibleRepairCost();
+        uint256 reserveRemaining = device.reserveRemaining;
+        if (reserveRemaining == 0) revert NoReserveRemaining(claim.tokenId);
+        uint256 payout = eligibleRepairCost < reserveRemaining ? eligibleRepairCost : reserveRemaining;
 
-        _recordClaimDecision(claim, device, ClaimStatus.Approved, amount, decisionHash);
-        SellerStats storage stats = _debitReserve(device, amount);
-        stats.paidToClaimants += amount;
+        _recordClaimDecision(claim, device, ClaimStatus.Approved, eligibleRepairCost, payout, decisionHash);
+        SellerStats storage stats = _debitReserve(device, payout);
+        stats.paidToClaimants += payout;
 
-        paymentToken.safeTransfer(claim.claimant, amount);
+        paymentToken.safeTransfer(claim.claimant, payout);
     }
 
     /// @notice Resolves a pending claim without a payout and records its reason hash.
     function rejectClaim(uint256 claimId, bytes32 reasonHash) external {
         (Claim storage claim, Device storage device) = _requireResolvableClaim(claimId);
-        _recordClaimDecision(claim, device, ClaimStatus.Rejected, 0, reasonHash);
+        _recordClaimDecision(claim, device, ClaimStatus.Rejected, 0, 0, reasonHash);
     }
 
     /// @notice Appends a repair record authenticated by an assigned arbiter.
@@ -455,19 +459,21 @@ contract WarrantyVault is ERC721, Ownable2Step, ReentrancyGuard {
         Claim storage claim,
         Device storage device,
         ClaimStatus status,
-        uint256 amount,
+        uint256 eligibleRepairCost,
+        uint256 payout,
         bytes32 decisionHash
     ) private {
         if (decisionHash == bytes32(0)) revert InvalidDecisionHash();
 
         claim.status = status;
-        claim.approvedAmount = amount;
+        claim.eligibleRepairCost = eligibleRepairCost;
+        claim.approvedAmount = payout;
         claim.decisionHash = decisionHash;
         claim.resolvedBy = msg.sender;
         claim.resolvedAt = block.timestamp;
         device.pendingClaimId = 0;
 
-        emit ClaimResolved(claim.id, claim.tokenId, msg.sender, status, amount, decisionHash, claim.resolvedAt);
+        emit ClaimResolved(claim.id, claim.tokenId, msg.sender, status, eligibleRepairCost, payout, decisionHash, claim.resolvedAt);
     }
 
     function _debitReserve(Device storage device, uint256 amount) private returns (SellerStats storage stats) {
