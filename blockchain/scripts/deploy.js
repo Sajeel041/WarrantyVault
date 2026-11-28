@@ -46,7 +46,7 @@ async function main() {
     previous.contracts.MockUSDC.buildHash === ethers.keccak256(mockArtifact.bytecode) &&
     previous.contracts.WarrantyVault.buildHash === ethers.keccak256(vaultArtifact.bytecode)
   ) {
-    deployment = previous;
+    deployment = { ...previous, ...context };
     console.log(`Reusing MockUSDC at ${deployment.contracts.MockUSDC.address}.`);
     console.log(`Reusing WarrantyVault at ${deployment.contracts.WarrantyVault.address}.`);
   } else {

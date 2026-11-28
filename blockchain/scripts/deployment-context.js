@@ -4,7 +4,7 @@ const { ethers, network } = require("hardhat");
 
 const networks = {
   localhost: { chainId: 31337, rpcUrl: "http://127.0.0.1:8545" },
-  fuji: { chainId: 43113, rpcUrl: "https://api.avax-test.network/ext/bc/C/rpc" },
+  fuji: { chainId: 43113, rpcUrl: "https://avalanche-fuji-c-chain-rpc.publicnode.com" },
 };
 const contractNames = ["MockUSDC", "WarrantyVault"];
 const roleVariables = {

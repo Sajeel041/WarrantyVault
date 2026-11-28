@@ -1,0 +1,31 @@
+{
+  "network": "fuji",
+  "chainId": 43113,
+  "rpcUrl": "https://avalanche-fuji-c-chain-rpc.publicnode.com",
+  "genesisHash": "0x31ced5b9beb7f8782b014660da0cb18cc409f121f408186886e1ca3e8eeca96b",
+  "accounts": {
+    "admin": "0x2B5ECFf9Ed752385691eF0D223683513A541728d",
+    "seller": "0x288498370006B2391eA7E9f0a814D3E959F5EcaC",
+    "buyer": "0xB7192F18C2E1f113F197024B8Ef228DD7BC4A2Dc",
+    "primaryArbiter": "0x9411F8E6D195cF031ecf66082D3c83e5933AFf52",
+    "fallbackArbiter": "0x89B0b71D4A4AF229F83f01491977F8cB41B31C99",
+    "secondBuyer": "0x2Ff5210ae0dC096FF83AC88716e16c9f81d2f17b",
+    "treasury": "0x6a67093016b7325fe59672DB46368627Cc82A77a"
+  },
+  "contracts": {
+    "MockUSDC": {
+      "address": "0x3d692520BF1B151E0fc862323F5F52416662d738",
+      "transactionHash": "0xf236dc029964e527c71855efae08a9b28730b93a191df62c1dfbb71584308786",
+      "blockNumber": 61768401,
+      "codeHash": "0x2e4b99da9aef051610dd5b39cf7dfd1c2222b1dd5708f65fbda9182f8227b6fa",
+      "buildHash": "0x30c349509e715e7fe181be2efcf1d051f04e85cbd1d87c16f723e4e28a42ed31"
+    },
+    "WarrantyVault": {
+      "address": "0xBCc749DcEf9b69ea87FCCD3c864E682B24B7fb4e",
+      "transactionHash": "0xf2fc06bdb6c16600a34525a609cab9dd2a6553aa1bb9a23d428ae760ea4677e0",
+      "blockNumber": 61768404,
+      "codeHash": "0xb57d4f8b0221138148929bb96261c213adaf75982c6b3bb23b1ef4a5f111242e",
+      "buildHash": "0xdee0f410ce8706814975fd0d97e76c1afb661a1b1c3e65a71541624a2fcb2a16"
+    }
+  }
+}

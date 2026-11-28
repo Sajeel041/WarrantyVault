@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–16, 18, and 19 are complete. The diagnosis-based claim revision passed local testing. Chunk 20, Deploy to Avalanche Fuji, is awaiting approval and Test AVAX for the deployment wallet.
+Chunks 0–16 and 18–20 are complete. MockUSDC and WarrantyVault are deployed, source-verified, and seeded on Avalanche Fuji. Chunk 21, Fuji End-to-End Verification, is awaiting approval.
 
 ## Completed work
 
@@ -30,6 +30,7 @@ Chunks 0–16, 18, and 19 are complete. The diagnosis-based claim revision passe
 - Added and ran the repeatable local browser test for the complete funded warranty lifecycle.
 - Switched claims to human diagnosis, added private SQLite claim details, and verified that the contract caps the payout at the remaining device reserve.
 - Prepared the Fuji network, dedicated test wallets, read-only preflight, deployment scripts, and frontend network selection.
+- Deployed the diagnosis-enabled vault and MockUSDC to Fuji, verified both contract sources in the explorer, and seeded the demo roles.
 
 ## Installed toolchain
 
@@ -350,18 +351,36 @@ Seven new, distinct Fuji role wallets were generated. Their private keys use Win
 
 The first wallet preparation check hit a PowerShell file-creation error. The corrected run verified all seven protected wallets. Fuji contract addresses and transaction links will be recorded during Chunk 20.
 
+## Chunk 20 Avalanche Fuji deployment
+
+The user funded the dedicated Fuji admin with `0.4` Test AVAX. The official Fuji RPC rate-limited the first preflight, and the verified PublicNode endpoint handled deployment and seeding on chain `43113`. Hardhat wrote the public deployment manifest and the matching frontend ABIs. The seller and both arbiters are approved, the seller has `1,000` mUSDC, and the seller, both buyers, and both arbiters each received `0.01` Test AVAX for gas. The admin balance after setup was approximately `0.3498` Test AVAX.
+
+| Contract | Verified address | Deployment receipt |
+| --- | --- | --- |
+| MockUSDC | [`0x3d692520BF1B151E0fc862323F5F52416662d738`](https://build.avax.network/explorer/fuji/c-chain/address/0x3d692520BF1B151E0fc862323F5F52416662d738) | [Block 61768401](https://build.avax.network/explorer/fuji/c-chain/tx/0xf236dc029964e527c71855efae08a9b28730b93a191df62c1dfbb71584308786) |
+| WarrantyVault | [`0xBCc749DcEf9b69ea87FCCD3c864E682B24B7fb4e`](https://build.avax.network/explorer/fuji/c-chain/address/0xBCc749DcEf9b69ea87FCCD3c864E682B24B7fb4e) | [Block 61768404](https://build.avax.network/explorer/fuji/c-chain/tx/0xf2fc06bdb6c16600a34525a609cab9dd2a6553aa1bb9a23d428ae760ea4677e0) |
+
+| Check | Verified result |
+| --- | --- |
+| Compilation and automated tests | Both contract artifacts are current and all 69 Hardhat tests passed. |
+| Public deployment and source verification | Both creation receipts succeeded. Avalanche Builder Hub reported an exact runtime bytecode match for both contracts. |
+| On-chain configuration | Confirmed the bytecode hashes, vault owner, treasury, payment token, 2 mUSDC registration fee, seller and arbiter approvals, and 1,000 mUSDC seller balance. |
+| Wallet and frontend | MetaMask switched to Fuji `43113`. The Fuji frontend built against `frontend/contracts/43113.json`. The official RPC returned contract state but rejected the admin dashboard's log queries. The build pinned to PublicNode passed the Chrome checks for both wallet-free passport lookup and the seeded admin dashboard. |
+
+The deployment is ready for the first public testnet passport. C-Chain contract addresses, block numbers, and ABIs are saved in `blockchain/deployments/43113.json` and `frontend/contracts/43113.json`. A separate local preview of the Fuji frontend runs at `http://127.0.0.1:3002`. [Fuji deployment reference](ARCHITECTURE.md#deployed-fuji-contracts)
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
-- The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. Fuji deployment is pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
-- The dashboards and public verification default to Hardhat Local. The Fuji build requires the deployment bundle from Chunk 20. A QR code opens the app origin that generated it, so that origin must be reachable from the scanning device.
+- The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. The first full lifecycle on Fuji remains for Chunk 21. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
+- The dashboards and public verification default to Hardhat Local. Select `fuji` at frontend build time to use the deployed testnet bundle. A QR code opens the app origin that generated it, so that origin must be reachable from the scanning device.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 20–22 | Fuji deployment, end-to-end verification, UI polish, and submission documentation. |
+| 21–22 | Fuji end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Fund the Fuji admin with Test AVAX and approve Chunk 20 to deploy and seed the testnet contracts. [Official Fuji faucet](https://build.avax.network/console/primary-network/faucet)
+Approve Chunk 21 to register the first Fuji passport and verify activation, diagnosis, capped payout, resale, and explorer links through the frontend.

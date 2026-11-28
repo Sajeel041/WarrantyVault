@@ -8,7 +8,7 @@ This document covers the development environment and the WarrantyVault contract 
 | `frontend/` | The Next.js application for public verification and the seller, owner, arbiter, and admin workflows. |
 | `docs/` | Architecture decisions and verified implementation progress. |
 
-The project will use a local Hardhat chain for development and end-to-end testing before deploying to Avalanche Fuji. MockUSDC will fund and settle demonstration claims on both networks. The contract will track each device passport and its reserve. Private evidence and raw device identifiers will be kept off-chain.
+The project uses Hardhat for local development and end-to-end testing. The second deployment runs on Avalanche Fuji C-Chain. Each chain has its own MockUSDC instance for funding and settling demo claims and its own WarrantyVault state for device passports and reserves. Private evidence and raw device identifiers are kept off-chain.
 
 ## Frontend structure
 
@@ -27,7 +27,7 @@ Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use the
 
 ### Wallet and contract access
 
-`frontend/lib/blockchain.ts` selects a deployment bundle using the build-time `NEXT_PUBLIC_WARRANTYVAULT_NETWORK` setting. `localhost` is the default and selects `frontend/contracts/31337.json`. `fuji` selects `frontend/contracts/43113.json`. The Fuji placeholder has `contracts: null`, so the app displays an undeployed message and skips contract requests. The frontend uses the public RPC in the selected bundle and checks the chain ID and deployed bytecode hashes. `BrowserProvider` checks the wallet's chain and account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The transaction hook tracks confirmations through the selected chain and refreshes balances once the receipt succeeds.
+`frontend/lib/blockchain.ts` selects a deployment bundle using the build-time `NEXT_PUBLIC_WARRANTYVAULT_NETWORK` setting. `localhost` is the default and selects `frontend/contracts/31337.json`. `fuji` selects the public deployment in `frontend/contracts/43113.json`. A bundle with `contracts: null` displays an undeployed message and skips contract requests. The frontend uses the public RPC in the selected bundle and checks the chain ID and deployed bytecode hashes. `BrowserProvider` checks the wallet's chain and account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The transaction hook tracks confirmations through the selected chain and refreshes balances once the receipt succeeds.
 
 | Term | What it does here |
 | --- | --- |
@@ -155,7 +155,18 @@ On Windows, `& .\scripts\fuji-wallets.ps1 -Action Prepare` creates or reuses the
 
 Sign in to Builder Hub, connect the dedicated test wallet, and claim Test AVAX for the Fuji C-Chain. The preflight shows whether it arrived. [Official Fuji faucet](https://build.avax.network/console/primary-network/faucet) · [Builder Hub wallet and faucet guide](https://build.avax.network/academy/avalanche-l1/avalanche-fundamentals/03-multi-chain-architecture-intro/06-setup-core)
 
-The approved deployment step uses the existing `deploy.js` and `seed.js` commands with `--network fuji`. A Fuji write requires `FUJI_ALLOW_TRANSACTIONS=1` for the command, a matching admin signer and a positive Test AVAX balance. `-Action LoadAdmin` loads the protected admin key into the current PowerShell process for that step. Close the shell or remove that environment variable after use. The scripts verify chain ID before sending and write Fuji deployment information to `blockchain/deployments/43113.json` and `frontend/contracts/43113.json`. The client bundle records the canonical public RPC and omits any private override. If the vault transaction fails after MockUSDC deploys, rerunning with the same settings resumes from the verified MockUSDC address. The Fuji seed script uses the admin signer to approve roles and send test MockUSDC to the seller.
+The approved deployment step uses the existing `deploy.js` and `seed.js` commands with `--network fuji`. A Fuji write requires `FUJI_ALLOW_TRANSACTIONS=1` for the command, a matching admin signer and a positive Test AVAX balance. `-Action LoadAdmin` loads the protected admin key into the current PowerShell process for that step. Close the shell or remove that environment variable after use. The scripts verify chain ID before sending and write Fuji deployment information to `blockchain/deployments/43113.json` and `frontend/contracts/43113.json`. The client bundle records a pinned public RPC and omits any private override. If the vault transaction fails after MockUSDC deploys, rerunning with the same settings resumes from the verified MockUSDC address. The Fuji seed script uses the admin signer to approve roles and send test MockUSDC to the seller.
+
+### Deployed Fuji contracts
+
+| Contract | Address | Creation block |
+| --- | --- | --- |
+| MockUSDC | [`0x3d692520BF1B151E0fc862323F5F52416662d738`](https://build.avax.network/explorer/fuji/c-chain/address/0x3d692520BF1B151E0fc862323F5F52416662d738) | [61768401](https://build.avax.network/explorer/fuji/c-chain/tx/0xf236dc029964e527c71855efae08a9b28730b93a191df62c1dfbb71584308786) |
+| WarrantyVault | [`0xBCc749DcEf9b69ea87FCCD3c864E682B24B7fb4e`](https://build.avax.network/explorer/fuji/c-chain/address/0xBCc749DcEf9b69ea87FCCD3c864E682B24B7fb4e) | [61768404](https://build.avax.network/explorer/fuji/c-chain/tx/0xf2fc06bdb6c16600a34525a609cab9dd2a6553aa1bb9a23d428ae760ea4677e0) |
+
+Avalanche Builder Hub independently matched both deployed runtimes against their Hardhat compiler inputs. RPC checks confirmed the creation receipts, vault owner, payment token, treasury, and 2 mUSDC registration fee. Deployment and seeding used the verified PublicNode Fuji RPC after the official endpoint rate-limited preflight. The Fuji frontend bundle also uses PublicNode because it returned both contract state and the dashboard event logs.
+
+Select `NEXT_PUBLIC_WARRANTYVAULT_NETWORK=fuji` before building or starting the Fuji frontend. The app's evidence service still uses the host's private files and SQLite. A Node host with a persistent private directory can use that configuration for the testnet demo.
 
 ### Connect MetaMask to the local node
 
