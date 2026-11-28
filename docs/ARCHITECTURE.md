@@ -27,7 +27,7 @@ Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use the
 
 ### Wallet and contract access
 
-`frontend/lib/blockchain.ts` selects a deployment bundle using the build-time `NEXT_PUBLIC_WARRANTYVAULT_NETWORK` setting. `localhost` is the default and selects `frontend/contracts/31337.json`. `fuji` selects the public deployment in `frontend/contracts/43113.json`. A bundle with `contracts: null` displays an undeployed message and skips contract requests. The frontend uses the public RPC in the selected bundle and checks the chain ID and deployed bytecode hashes. `BrowserProvider` checks the wallet's chain and account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The transaction hook tracks confirmations through the selected chain and refreshes balances once the receipt succeeds.
+`frontend/lib/blockchain.ts` selects a deployment bundle using the build-time `NEXT_PUBLIC_WARRANTYVAULT_NETWORK` setting. `localhost` is the default and selects `frontend/contracts/31337.json`. `fuji` selects the public deployment in `frontend/contracts/43113.json`. A bundle with `contracts: null` displays an undeployed message and skips contract requests. The frontend uses the public RPC in the selected bundle and checks the chain ID and deployed bytecode hashes. `BrowserProvider` checks the wallet's chain and account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The transaction hook tracks confirmations through the selected chain and refreshes balances once the receipt succeeds. On Fuji, the shared receipt links to the confirmed transaction in Avalanche Builder Hub.
 
 | Term | What it does here |
 | --- | --- |
@@ -52,7 +52,7 @@ The registration form shows the reserve, fee, and total funding. It checks selle
 
 ### Public passport verification
 
-`/verify?passport=<id>` validates the ID as a positive `uint256` before making RPC calls. On a valid lookup, the browser reads `getPassport`, `getClaims`, and `getHistory` at the same local block and displays the block number. Missing passports and RPC problems have separate messages. The QR code encodes the absolute verification URL for the current app origin. A device scanning it needs access to that origin. Public history displays on-chain hashes and transaction data.
+`/verify?passport=<id>` validates the ID as a positive `uint256` before making RPC calls. On a valid lookup, the browser reads `getPassport`, `getClaims`, and `getHistory` at one block on the selected chain. On Fuji, the displayed block number links to the explorer. Missing passports and RPC problems have separate messages. The QR code encodes the absolute verification URL for the current app origin. A device scanning it needs access to that origin. Public history displays on-chain hashes and transaction data.
 
 ### Owner dashboard
 

@@ -207,6 +207,7 @@ button, summary { cursor: pointer; }
 .wallet-readings .wallet-address-row { display: block; }
 .wallet-readings .wallet-address-row dd { text-align: left; }
 .wallet-hash { display: block; margin-top: .2rem; color: var(--green); font-size: .82rem; overflow-wrap: anywhere; }
+.chain-explorer-link { color: var(--green); font-weight: 800; text-decoration: underline; text-underline-offset: .15em; }
 .wallet-action, .wallet-connection-action { margin-top: 1rem; }
 .wallet-dialog button:disabled { cursor: default; opacity: .55; }
 .wallet-dialog .wallet-error { color: #8b2929; }

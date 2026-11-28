@@ -52,7 +52,12 @@ export function PublicPassport({ id }: { id: string }) {
           </div>
           <PassportFacts passport={passport} />
           <div className="record-meta">
-            <p className="record-hint">{vaultChain.name} · Block {blockNumber}</p>
+            <p className="record-hint">{vaultChain.name} · {vaultChain.explorerUrl ? (
+              <a className="chain-explorer-link" href={`${vaultChain.explorerUrl}/block/${blockNumber}`} target="_blank" rel="noopener noreferrer"
+                aria-label={`View block ${blockNumber} on Fuji Explorer`}>
+                Block {blockNumber}
+              </a>
+            ) : `Block ${blockNumber}`}</p>
             <button type="button" className="button record-button" onClick={refresh}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
           </div>
         </section>

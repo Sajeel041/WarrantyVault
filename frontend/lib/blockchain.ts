@@ -35,6 +35,7 @@ export const vaultChain = {
   id: BigInt(deployment.chainId),
   rpcUrl: deployment.rpcUrl,
   gasCurrency: network === "fuji" ? "Test AVAX" : "local test ETH",
+  explorerUrl: network === "fuji" ? "https://build.avax.network/explorer/fuji/c-chain" : null,
 };
 
 const missingDeployment = `WarrantyVault has not been deployed on ${vaultChain.name} yet.`;

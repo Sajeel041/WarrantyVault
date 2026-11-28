@@ -23,6 +23,11 @@ export function TransactionNotice({ state }: { state: TransactionState }) {
       {state.phase === "failed" && <p>{state.message}</p>}
       {state.phase === "confirmed" && <p>Block {state.blockNumber}</p>}
       {hash && <code className="wallet-hash">{hash}</code>}
+      {state.phase === "confirmed" && vaultChain.explorerUrl && (
+        <a className="chain-explorer-link" href={`${vaultChain.explorerUrl}/tx/${state.hash}`} target="_blank" rel="noopener noreferrer">
+          View on Fuji Explorer
+        </a>
+      )}
     </div>
   );
 }

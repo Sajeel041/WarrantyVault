@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–16 and 18–20 are complete. MockUSDC and WarrantyVault are deployed, source-verified, and seeded on Avalanche Fuji. Chunk 21, Fuji End-to-End Verification, is awaiting approval.
+Chunks 0–16 and 18–21 are complete. MockUSDC and WarrantyVault are deployed and source-verified on Avalanche Fuji, and the live warranty lifecycle passed. Chunk 22 is awaiting approval.
 
 ## Completed work
 
@@ -31,6 +31,7 @@ Chunks 0–16 and 18–20 are complete. MockUSDC and WarrantyVault are deployed,
 - Switched claims to human diagnosis, added private SQLite claim details, and verified that the contract caps the payout at the remaining device reserve.
 - Prepared the Fuji network, dedicated test wallets, read-only preflight, deployment scripts, and frontend network selection.
 - Deployed the diagnosis-enabled vault and MockUSDC to Fuji, verified both contract sources in the explorer, and seeded the demo roles.
+- Verified one complete Fuji warranty through the frontend with six transactions and no admin gas spend. Connected Fuji receipts and public passport block numbers to Avalanche Builder Hub.
 
 ## Installed toolchain
 
@@ -367,20 +368,35 @@ The user funded the dedicated Fuji admin with `0.4` Test AVAX. The official Fuji
 | On-chain configuration | Confirmed the bytecode hashes, vault owner, treasury, payment token, 2 mUSDC registration fee, seller and arbiter approvals, and 1,000 mUSDC seller balance. |
 | Wallet and frontend | MetaMask switched to Fuji `43113`. The Fuji frontend built against `frontend/contracts/43113.json`. The official RPC returned contract state but rejected the admin dashboard's log queries. The build pinned to PublicNode passed the Chrome checks for both wallet-free passport lookup and the seeded admin dashboard. |
 
-The deployment is ready for the first public testnet passport. C-Chain contract addresses, block numbers, and ABIs are saved in `blockchain/deployments/43113.json` and `frontend/contracts/43113.json`. A separate local preview of the Fuji frontend runs at `http://127.0.0.1:3002`. [Fuji deployment reference](ARCHITECTURE.md#deployed-fuji-contracts)
+C-Chain contract addresses, block numbers, and ABIs are saved in `blockchain/deployments/43113.json` and `frontend/contracts/43113.json`. A separate local preview of the Fuji frontend runs at `http://127.0.0.1:3002`. [Fuji deployment reference](ARCHITECTURE.md#deployed-fuji-contracts)
+
+## Chunk 21 Fuji end-to-end verification
+
+The Fuji browser run used `43113`, the verified deployed bytecode, and the already funded seller, buyer, and primary arbiter wallets. It registered one fictional device with a `20` mUSDC reserve and a `2` mUSDC fee, started the 90-day warranty, filed and reviewed a private claim, paid `12` mUSDC to the buyer, and transferred the passport to the second buyer with `8` mUSDC and the original expiry. The arbiter also entered a `30` mUSDC cost in the form and verified the `20` mUSDC capped preview before submitting the single `12` mUSDC decision. The public lookup showed the approval and payout without exposing private claim details. [Local Fuji Passport #1](http://127.0.0.1:3002/verify?passport=1)
+
+| Fuji transaction | Confirmed block |
+| --- | --- |
+| [Approve seller funding allowance](https://build.avax.network/explorer/fuji/c-chain/tx/0x17a9a583e845a398bbb95f6f3e32d886821f059c714e92da7556cbd44876b38f) | 61769118 |
+| [Register Passport #1 and fund the reserve](https://build.avax.network/explorer/fuji/c-chain/tx/0x871b17b5742b9387b2d3f29a07c5959d7ac68fcb331b9d0dbf135cacee5e4571) | 61769124 |
+| [Start warranty](https://build.avax.network/explorer/fuji/c-chain/tx/0xbdf8ee167497423add0b1425930b6577b2e52f1a911970caf64bb4536ad36031) | 61769198 |
+| [File Claim #1](https://build.avax.network/explorer/fuji/c-chain/tx/0xa0913c450b7ccb210e7b9268cec38943f4904d0fefb7f358baf6c5e67f2e5dd7) | 61769209 |
+| [Record diagnosis and pay the claimant](https://build.avax.network/explorer/fuji/c-chain/tx/0xee75b49888163444adb7c90c29c682e692dcfbc99d34bec1c80b630e6e1316d0) | 61769222 |
+| [Resell the passport](https://build.avax.network/explorer/fuji/c-chain/tx/0x16ab8384c1c0197bdc12661ef4120de4649b02196afc9c7df62e01978886e6d9) | 61769231 |
+
+The six receipts total `1,366,381` gas and `0.00000000021862096` Test AVAX. The admin balance was unchanged at `0.349799906495649075` Test AVAX, above the requested `0.25` minimum. Each public explorer link returned HTTP 200. A browser locator initially selected a receipt link from a closed dialog. The run resumed from the confirmed registration and verified the visible links for activation, claim filing, approval, and resale. The wallet-free lookup displayed its read-block link. The isolated local browser regression also passed, including warranty expiry and the above-reserve approval case.
 
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
-- The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. The first full lifecycle on Fuji remains for Chunk 21. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
+- The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry. Expiry was exercised locally with the test clock.
 - The dashboards and public verification default to Hardhat Local. Select `fuji` at frontend build time to use the deployed testnet bundle. A QR code opens the app origin that generated it, so that origin must be reachable from the scanning device.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 21–22 | Fuji end-to-end verification, UI polish, and submission documentation. |
+| 22 | UI polish and hackathon submission documentation. |
 
 ## Next required action
 
-Approve Chunk 21 to register the first Fuji passport and verify activation, diagnosis, capped payout, resale, and explorer links through the frontend.
+Approve Chunk 22 to prepare the final presentation and submission materials.
