@@ -11,7 +11,9 @@
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test:e2e": "node --test test/local-e2e.test.cjs",
-    "db:migrate:claims": "node scripts/migrate-claim-details.mjs"
+    "test:evidence": "node --test test/hosted-evidence.test.cjs",
+    "db:migrate:claims": "node scripts/migrate-claim-details.mjs",
+    "db:migrate:evidence": "node scripts/migrate-evidence-files.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",

@@ -399,7 +399,13 @@ The six receipts total `1,366,381` gas and `0.00000000021862096` Test AVAX. The 
 - Added server-side Postgres claim storage and a transactional importer for SQLite schema version 1. The existing local browser workflow still uses SQLite.
 - Verified all four existing Fuji claim commitments and imported copies into an isolated PostgreSQL-compatible database. Checked repeat imports, conflict rollback, concurrent duplicate submissions, and long multibyte descriptions. TypeScript and the local end-to-end browser test passed.
 - Applied the private claim table migration through Supabase MCP and imported the four Fuji records. Verified the stored details, salts, and hashes, checked that row-level security is active, and confirmed that public API roles have no access to the schema or table.
-- Vercel still needs its server-side Postgres connection. Hosted claim workflows also require durable private file storage and shared wallet sign-in state. [Migration instructions](../README.md#move-claim-details-to-supabase)
+- Verified a hosted read of existing claim details from the Vercel deployment using the assigned Fuji arbiter wallet. [Migration instructions](../README.md#move-claim-details-to-supabase)
+
+## Supabase private evidence and wallet sign-in
+
+- Added signed evidence uploads and downloads through Supabase Storage, with on-chain authorization and SHA-256 checks. Added Postgres wallet challenges and sessions with one-time challenge consumption. Applied both wallet tables to Supabase and verified row-level security and public role access.
+- Verified a 4.75 MiB direct upload, matching on-chain hashes, authorized downloads, and rejection of corrupted files in an isolated browser test using a Supabase Storage mock. The local warranty lifecycle and TypeScript checks passed.
+- Imported all 12 existing Fuji evidence files into the private `warrantyvault-evidenc` bucket with its 5 MiB limit. The importer read back exact copies. A live signed download returned matching bytes, the unsigned request was denied, and the signed upload preflight succeeded from the production app origin. The updated frontend still needs its Vercel deployment. [Hosted setup](../README.md#host-private-documents-and-wallet-sign-in)
 
 ## Known limitations
 

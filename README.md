@@ -100,9 +100,31 @@ Open [the local app](http://127.0.0.1:3000). Configure the browser wallet with R
    npm.cmd --prefix frontend run db:migrate:claims -- "$claimDb"
    ```
 
-4. To select Postgres for the deployed API, set `WARRANTYVAULT_DATABASE_URL` as a server-only Vercel variable and redeploy. A hosted end-to-end workflow also needs private file storage and shared wallet sign-in state.
+4. To select Postgres for the deployed API, set `WARRANTYVAULT_DATABASE_URL` as a server-only Vercel variable and redeploy. Follow the storage and sign-in setup below for the full workflow.
 
 With an empty database URL, local development uses SQLite. The importer keeps the original salts and on-chain hashes and skips exact matches when rerun. If your database requires a custom root certificate, set its PEM as `WARRANTYVAULT_DATABASE_CA_CERT`.
+
+## Host private documents and wallet sign-in
+
+1. Apply [the wallet sign-in migration](frontend/sql/002_evidence_auth.sql) to the same Postgres database as the claim table. It creates the private wallet challenge and session tables.
+2. In Supabase **Storage**, create a private bucket with a **5 MiB** file size limit. The default name is `warrantyvault-evidence`. Set `WARRANTYVAULT_SUPABASE_BUCKET` to use an existing bucket with a different name. [Supabase bucket settings](https://supabase.com/docs/guides/storage/buckets/fundamentals)
+3. In Vercel **Environment Variables**, add `WARRANTYVAULT_SUPABASE_URL` (your project URL), `WARRANTYVAULT_SUPABASE_SECRET_KEY` (**Project Settings → API Keys → Secret keys**), and any required bucket override. Use the same settings in the ignored `frontend/.env.local` when copying existing documents. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
+4. To preserve existing Fuji device identifier commitments, copy the original key into the Vercel secret `WARRANTYVAULT_IMEI_KEY`. This command copies the 32-byte key as 64 hex characters. For a fresh deployment, create a persistent 32-byte random key.
+
+   ```powershell
+   $privateDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WarrantyVault\fuji-frontend\private-data'
+   $keyFile = Join-Path $privateDir 'imei.key'
+   ([BitConverter]::ToString([IO.File]::ReadAllBytes($keyFile))).Replace('-', '') | Set-Clipboard
+   ```
+
+5. To move existing Fuji evidence, verify and import the files before switching the hosted app to the bucket. The importer preserves the original bytes and verifies each stored copy. An import can be rerun.
+
+   ```powershell
+   npm.cmd --prefix frontend run db:migrate:evidence -- "$privateDir" --check
+   npm.cmd --prefix frontend run db:migrate:evidence -- "$privateDir"
+   ```
+
+6. Deploy the updated frontend. With an authorized Fuji wallet, open a stored document from a passport and confirm that the dashboard verifies its hash.
 
 ## Tests and security
 
@@ -114,10 +136,11 @@ Pop-Location
 npm.cmd --prefix frontend run typecheck
 npm.cmd --prefix frontend run build
 npm.cmd --prefix frontend run test:e2e
+npm.cmd --prefix frontend run test:evidence
 ```
 
 The contract suite has **69 tests**. The isolated browser suite exercises registration, claims, capped payouts, resale, and expiry refunds. [Test results](docs/PROGRESS.md#chunk-21-fuji-end-to-end-verification)
 
 Seller and arbiter permissions are enforced by the contract. A pending claim blocks transfers and reserve withdrawals. Private documents and raw device identifiers stay off-chain. The app checks wallet ownership and assignment before serving evidence, and verifies the stored documents against their on-chain hashes. [Architecture and security decisions](docs/ARCHITECTURE.md)
 
-The current build is a testnet prototype that uses mock assets and human arbiters. Physical inspection depends on the seller and arbiter. A claim awaiting both arbiters' attention can keep the reserve locked past expiry. Private documents still use files on the app host. Keep that directory on persistent private storage and commit the example environment files only.
+The current build is a testnet prototype that uses mock assets and human arbiters. Physical inspection depends on the seller and arbiter. A claim awaiting both arbiters' attention can keep the reserve locked past expiry. Back up private evidence and the commitment key, and commit the example environment files only.

@@ -34,7 +34,7 @@ export function requestOrigin(request: Request, required = true) {
   return origin;
 }
 
-async function limitedBody(request: Request, maxBytes: number) {
+export async function limitedBody(request: Pick<Request, "body" | "headers">, maxBytes: number) {
   if (Number(request.headers.get("content-length")) > maxBytes) throw new EvidenceError(413, "The upload exceeds the size limit.");
   const reader = request.body?.getReader();
   if (!reader) throw new EvidenceError(400, "A request body is required.");
@@ -63,9 +63,9 @@ async function limitedBody(request: Request, maxBytes: number) {
   return bytes;
 }
 
-export async function evidenceBodyJson(request: Request): Promise<Record<string, unknown>> {
+export async function evidenceBodyJson(request: Request, maxBytes = 4096): Promise<Record<string, unknown>> {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") throw new EvidenceError(415, "Send a JSON request.");
-  const bytes = await limitedBody(request, 4096);
+  const bytes = await limitedBody(request, maxBytes);
   try {
     const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error();

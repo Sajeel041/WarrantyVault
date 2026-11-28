@@ -3,10 +3,12 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isFaultCategory, maxClaimDescriptionLength, type ClaimDetails } from "@/lib/claim-details";
-import { createClaimDetailsPool, findPostgresClaimDetailsByContent, findPostgresClaimDetailsByHash, insertPostgresClaimDetails } from "./claim-details-postgres.mjs";
+import type { Pool } from "pg";
+import { findPostgresClaimDetailsByContent, findPostgresClaimDetailsByHash, insertPostgresClaimDetails } from "./claim-details-postgres.mjs";
 import { claimDetailsHash } from "./claim-details-record.mjs";
 import { EvidenceError } from "@/lib/server/evidence-http";
 import { privateStorageDirectory } from "@/lib/server/evidence-storage";
+import { getWarrantyVaultPool } from "@/lib/server/postgres-pool";
 
 type ClaimLocation = {
   chainId: bigint;
@@ -34,13 +36,6 @@ function scopeKey(location: ClaimLocation) {
     location.chainId.toString(), location.vaultAddress.toLowerCase(), location.passportId.toString(),
     location.claimant.toLowerCase(), location.evidenceHash,
   ]);
-}
-
-let claimDetailsPool: ReturnType<typeof createClaimDetailsPool> | undefined;
-
-function getClaimDetailsPool() {
-  const url = process.env.WARRANTYVAULT_DATABASE_URL?.trim();
-  if (url) return claimDetailsPool ??= createClaimDetailsPool(url);
 }
 
 async function withSqliteClaimDatabase<T>(run: (database: DatabaseSync) => T) {
@@ -79,7 +74,7 @@ export async function stageClaimDetails(location: ClaimLocation, details: ClaimD
   const { category, description } = details;
   const salt = randomBytes(32).toString("hex");
   const hash = claimDetailsHash(scope, category, description, salt);
-  const pool = getClaimDetailsPool();
+  const pool = getWarrantyVaultPool();
   const saved = pool
     ? await stagePostgresClaimDetails(pool, { scope, details_hash: hash, category, description, salt })
     : await withSqliteClaimDatabase((database) => {
@@ -100,7 +95,7 @@ export async function stageClaimDetails(location: ClaimLocation, details: ClaimD
 }
 
 async function stagePostgresClaimDetails(
-  pool: ReturnType<typeof createClaimDetailsPool>,
+  pool: Pool,
   row: Parameters<typeof insertPostgresClaimDetails>[1],
 ) {
   await insertPostgresClaimDetails(pool, row);
@@ -110,7 +105,7 @@ async function stagePostgresClaimDetails(
 
 export async function loadClaimDetails(location: ClaimLocation, hash: string): Promise<ClaimDetails> {
   const scope = scopeKey(location);
-  const pool = getClaimDetailsPool();
+  const pool = getWarrantyVaultPool();
   const saved = pool
     ? await findPostgresClaimDetailsByHash(pool, scope, hash)
     : await withSqliteClaimDatabase((database) => database.prepare(`

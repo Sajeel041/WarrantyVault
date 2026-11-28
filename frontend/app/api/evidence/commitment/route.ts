@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 export function POST(request: NextRequest) {
   return evidenceResponse(async () => {
-    const seller = evidenceActor(request);
+    const seller = await evidenceActor(request);
     await requireEvidenceSeller(seller);
     const input = await evidenceBodyJson(request);
     return evidenceJson({ commitment: await deviceCommitment(input.imei) });

@@ -79,7 +79,7 @@ async function deployFixtureContract(name, signer, provider, args) {
   return contract;
 }
 
-async function buildFixtureApp(scratch, rpcUrl, services, codeHashes) {
+async function buildFixtureApp(scratch, rpcUrl, services, codeHashes, env) {
   const appDir = join(scratch, "frontend");
   await mkdir(join(appDir, "contracts"), { recursive: true });
   await Promise.all([
@@ -96,7 +96,7 @@ async function buildFixtureApp(scratch, rpcUrl, services, codeHashes) {
     })),
   ]);
   const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "build", "--webpack"], {
-    cwd: appDir, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_WARRANTYVAULT_NETWORK: "localhost" }, windowsHide: true,
+    cwd: appDir, env: { ...process.env, ...env }, windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
   services.push(child);
@@ -107,7 +107,7 @@ async function buildFixtureApp(scratch, rpcUrl, services, codeHashes) {
   return appDir;
 }
 
-async function startLocalFixture(t) {
+async function startLocalFixture(t, { appEnv = {} } = {}) {
   const temp = await realpath(tmpdir());
   const scratch = await mkdtemp(join(temp, "warrantyvault-e2e-"));
   const services = [];
@@ -148,15 +148,25 @@ async function startLocalFixture(t) {
   const appPort = await availablePort();
   const app = `http://${host}:${appPort}`;
   const [tokenCode, vaultCode] = await Promise.all([provider.getCode(tokenAddress), provider.getCode(await vault.getAddress())]);
-  const appDir = await buildFixtureApp(scratch, testRpc, services, { MockUSDC: keccak256(tokenCode), WarrantyVault: keccak256(vaultCode) });
   const evidenceDir = join(scratch, "evidence");
+  const fixtureEnv = {
+    WARRANTYVAULT_DATABASE_URL: "",
+    WARRANTYVAULT_SUPABASE_URL: "",
+    WARRANTYVAULT_SUPABASE_SECRET_KEY: "",
+    WARRANTYVAULT_SUPABASE_BUCKET: "",
+    WARRANTYVAULT_IMEI_KEY: "",
+    ...appEnv,
+    WARRANTYVAULT_RPC_URL: testRpc,
+    WARRANTYVAULT_DATA_DIR: evidenceDir,
+    NEXT_TELEMETRY_DISABLED: "1",
+    NEXT_PUBLIC_WARRANTYVAULT_NETWORK: "localhost",
+  };
+  const appDir = await buildFixtureApp(scratch, testRpc, services, {
+    MockUSDC: keccak256(tokenCode), WarrantyVault: keccak256(vaultCode),
+  }, fixtureEnv);
   await startService(services, "WarrantyVault", appDir,
     [require.resolve("next/dist/bin/next"), "start", "--hostname", host, "--port", String(appPort)],
-    async () => (await fetch(`${app}/verify`, { signal: AbortSignal.timeout(500) })).ok,
-    {
-      WARRANTYVAULT_RPC_URL: testRpc, WARRANTYVAULT_DATA_DIR: evidenceDir, WARRANTYVAULT_DATABASE_URL: "",
-      NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_WARRANTYVAULT_NETWORK: "localhost",
-    });
+    async () => (await fetch(`${app}/verify`, { signal: AbortSignal.timeout(500) })).ok, fixtureEnv);
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const pageErrors = [];
 

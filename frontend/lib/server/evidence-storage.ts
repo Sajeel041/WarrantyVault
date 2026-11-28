@@ -1,14 +1,17 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { link, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { maxEvidenceBytes } from "@/lib/evidence";
-import { EvidenceError } from "@/lib/server/evidence-http";
+import { EvidenceError, limitedBody } from "@/lib/server/evidence-http";
+import { digest, mediaType } from "./evidence-content.mjs";
+import { getSupabaseEvidenceStore, missingSupabaseObject } from "./evidence-supabase.mjs";
 
 const mediaTypes = {
   "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "text/plain": "txt",
 } as const;
 type MediaType = keyof typeof mediaTypes;
 type EvidenceFile = { bytes: Buffer; type: MediaType; hash: string };
+type SupabaseEvidenceStore = NonNullable<ReturnType<typeof getSupabaseEvidenceStore>>;
 
 function fileError(error: unknown, code: string) {
   return typeof error === "object" && error !== null && "code" in error && error.code === code;
@@ -38,28 +41,17 @@ export async function privateStorageDirectory() {
   return canonical;
 }
 
-function digest(bytes: Buffer) {
-  return `0x${createHash("sha256").update(bytes).digest("hex")}`;
-}
-
-function mediaType(bytes: Buffer): MediaType | null {
-  if (bytes.subarray(0, 5).toString("ascii") === "%PDF-") return "application/pdf";
-  if (bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") return "image/png";
-  if (bytes.subarray(0, 3).toString("hex") === "ffd8ff") return "image/jpeg";
-  if (bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    if (!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text)) return "text/plain";
-  } catch { /* Unsupported binary format. */ }
-  return null;
-}
-
 export async function validateEvidenceFile(input: FormDataEntryValue | null, textOnly = false): Promise<EvidenceFile> {
   if (!(input instanceof File) || input.size === 0) throw new EvidenceError(400, "Choose a nonempty document.");
   if (input.size > maxEvidenceBytes) throw new EvidenceError(413, "Each document must be 5 MiB or smaller.");
   const bytes = Buffer.from(await input.arrayBuffer());
+  return validateEvidenceBytes(bytes, input.type, textOnly);
+}
+
+function validateEvidenceBytes(bytes: Buffer, contentType: string, textOnly: boolean): EvidenceFile {
+  if (!bytes.length) throw new EvidenceError(400, "Choose a nonempty document.");
   const type = mediaType(bytes);
-  const declared = input.type.split(";")[0];
+  const declared = contentType.split(";")[0];
   if (!type || (textOnly && type !== "text/plain") || (declared && declared !== "application/octet-stream" && declared !== type)) {
     throw new EvidenceError(415, textOnly ? "Send the warranty terms as UTF-8 text." : "Choose a PDF, PNG, JPEG, WebP, or UTF-8 text document with matching content.");
   }
@@ -80,9 +72,52 @@ async function publish(path: string, bytes: Buffer) {
   }
 }
 
-async function evidencePath(uploader: string, hash: string) {
+export function evidenceObjectPath(uploader: string, hash: string) {
   if (!/^0x[0-9a-f]{40}$/i.test(uploader) || !/^0x[0-9a-f]{64}$/.test(hash)) throw new Error("Invalid evidence reference.");
-  return join(await privateStorageDirectory(), "files", uploader.slice(2).toLowerCase(), hash.slice(2));
+  return `files/${uploader.slice(2).toLowerCase()}/${hash.slice(2)}`;
+}
+
+async function evidencePath(uploader: string, hash: string) {
+  return join(await privateStorageDirectory(), evidenceObjectPath(uploader, hash));
+}
+
+export async function readSupabaseEvidence(store: SupabaseEvidenceStore, path: string) {
+  const response = await store.read(path);
+  if (await missingSupabaseObject(response)) return null;
+  if (!response.ok) throw new Error("Supabase could not read the stored evidence.");
+  const bytes = Buffer.from(await limitedBody(response, maxEvidenceBytes));
+  return { bytes, type: response.headers.get("content-type") ?? "" };
+}
+
+export async function finishSupabaseEvidence(
+  store: SupabaseEvidenceStore, uploader: string, stagedPath: string, expectedHash: string, textOnly = false,
+) {
+  const destination = evidenceObjectPath(uploader, expectedHash);
+  const staged = await readSupabaseEvidence(store, stagedPath);
+  const source = staged ?? await readSupabaseEvidence(store, destination);
+  if (!source) throw new EvidenceError(404, "The uploaded document is unavailable. Select it again and retry.");
+  const file = validateEvidenceBytes(source.bytes, source.type, textOnly);
+  if (file.hash !== expectedHash) throw new EvidenceError(409, "The uploaded document did not match the selected file.");
+  if (!staged) return file.hash;
+
+  // The final key is immutable. If a parallel upload won, verify the existing copy.
+  const stored = await store.write(destination, file.bytes, file.type);
+  await stored.body?.cancel().catch(() => undefined);
+  if (!stored.ok) {
+    const existing = await readSupabaseEvidence(store, destination);
+    if (!existing) throw new Error("Supabase could not store the evidence.");
+    if (digest(existing.bytes) !== file.hash) throw new EvidenceError(409, "The stored copy failed its integrity check.");
+  }
+  return file.hash;
+}
+
+export async function signedEvidenceDownload(store: SupabaseEvidenceStore, uploader: string, hash: string) {
+  const path = evidenceObjectPath(uploader, hash);
+  const file = await readSupabaseEvidence(store, path);
+  if (!file) throw new EvidenceError(404, "A stored copy is unavailable. Verify a local copy if you have one.");
+  const type = mediaType(file.bytes);
+  if (digest(file.bytes) !== hash || !type) throw new EvidenceError(409, "The stored copy failed its integrity check.");
+  return { downloadUrl: await store.downloadUrl(path), type };
 }
 
 export async function saveEvidenceFile(uploader: string, file: EvidenceFile) {
@@ -111,6 +146,12 @@ export async function deviceCommitment(input: unknown) {
   const raw = typeof input === "string" ? input.trim() : "";
   const imei = /^[0-9 -]{15,40}$/.test(raw) ? raw.replace(/[ -]/g, "") : "";
   if (!/^\d{15}$/.test(imei)) throw new EvidenceError(400, "Enter a 15-digit IMEI. Spaces and hyphens are allowed.");
+  const configured = process.env.WARRANTYVAULT_IMEI_KEY?.trim();
+  if (configured) {
+    if (!/^[0-9a-f]{64}$/i.test(configured)) throw new Error("The device commitment key must be 32 bytes encoded in hex.");
+    return commitImei(Buffer.from(configured, "hex"), imei);
+  }
+  if (getSupabaseEvidenceStore()) throw new EvidenceError(503, "Device identifier registration requires a hosted commitment key.");
   const path = join(await privateStorageDirectory(), "imei.key");
   let key: Buffer;
   try {
@@ -121,5 +162,9 @@ export async function deviceCommitment(input: unknown) {
     key = await readFile(path);
   }
   if (key.byteLength !== 32) throw new Error("The device commitment key could not be read.");
+  return commitImei(key, imei);
+}
+
+function commitImei(key: Buffer, imei: string) {
   return `0x${createHmac("sha256", key).update("warrantyvault:device-imei:v1\0").update(imei).digest("hex")}`;
 }
