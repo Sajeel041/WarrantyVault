@@ -10,6 +10,21 @@ This document covers the development environment and the WarrantyVault contract 
 
 The project will use a local Hardhat chain for development and end-to-end testing before deploying to Avalanche Fuji. MockUSDC will fund and settle demonstration claims on both networks. The contract will track each device passport and its reserve. Private evidence and raw device identifiers will be kept off-chain.
 
+## Frontend structure
+
+The Next.js App Router serves the landing page, passport lookup, and entry pages for the four stakeholder dashboards. The public lookup validates positive `uint256` passport IDs and passes them through the URL. Wallet connection and on-chain reads are the next integration step.
+
+| Path | Purpose |
+| --- | --- |
+| `frontend/app/` | Shared layout, landing page, public `/verify` route, and the seller, owner, arbiter, and admin routes. |
+| `frontend/app/globals.css` | Tailwind and shared colors, typography, buttons, and responsive layout styles. |
+| `frontend/components/` | Branding, navigation, wallet entry dialog, and the reusable passport form. |
+| `frontend/lib/` | Dashboard route names and descriptions used by both navigation and route pages. |
+| `frontend/contracts/` | Local contract addresses and ABIs from the deployment script. |
+| `frontend/public/images/` | Bundled landing page photography. |
+
+Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use `npm.cmd run typecheck` to check TypeScript and `npm.cmd run build` to verify production output. Manrope and the hero image are served locally.
+
 ## Blockchain development networks
 
 | Hardhat network name | Chain ID | Use |

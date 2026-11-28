@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–9 are complete. Chunk 10, Frontend Initialization, is awaiting approval.
+Chunks 0–10 are complete. Chunk 11, Blockchain Integration and Wallet Connection, is awaiting approval.
 
 ## Completed work
 
@@ -20,6 +20,7 @@ Chunks 0–9 are complete. Chunk 10, Frontend Initialization, is awaiting approv
 - Implemented expired reserve withdrawals to the original seller and append-only repair history from assigned arbiters. Claim payouts, cancellation refunds, and expiry refunds share reserve debit logic for the device, vault, and seller totals.
 - Verified the contract requirements with a forced Solidity build and 68 passing tests. Added regression checks for cross-seller reserve isolation and rollback when an ERC-20 reports a failed transfer.
 - Deployed the two-contract demo to the standalone local node, published the manifest and frontend ABIs, and seeded the seller and arbiter roles.
+- Initialized the Next.js frontend, shared navigation and styling, responsive landing page, passport lookup entry, and four dashboard routes.
 
 ## Installed toolchain
 
@@ -180,21 +181,53 @@ The two contracts are live on `localhost`, chain ID `31337`, at `http://127.0.0.
 
 Chunk 9 used the existing dependencies. [Local wallet setup](ARCHITECTURE.md#connect-metamask-to-the-local-node) explains how to configure MetaMask and import only a Hardhat development account.
 
+## Chunk 10 frontend initialization
+
+The landing page runs at `http://127.0.0.1:3000`. It explains funded coverage and includes a passport ID form, buyer and seller sections, a wallet entry dialog, and links to all four dashboards. The example passport is labeled as a sample. The contract deployment bundle is in `frontend/contracts/31337.json`.
+
+| Frontend package | Version | Purpose |
+| --- | --- | --- |
+| Next.js | `16.4.6` | App Router, dev server, and production build. |
+| React and React DOM | `19.3.1` | UI components and browser rendering. |
+| TypeScript | `5.9.3` | Static type checks. |
+| Tailwind CSS and its PostCSS plugin | `4.3.5` | Utilities and shared design tokens. |
+| PostCSS | `8.5.34` | CSS processing for Tailwind. |
+| Lucide React | `1.82.0` | Interface icons. |
+| Fontsource Variable Manrope | `5.3.0` | Locally bundled typography. |
+
+The frontend lockfile pins Node, React, and React DOM type declarations. npm reported zero dependency findings on the frontend install.
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd run typecheck` | Passed. |
+| `npm.cmd run build` | Passed for the landing page, four dashboard entry pages, and public verification route. |
+| `npm.cmd run dev -- --port 3000` | Served the local landing page and routes. |
+| Chromium at 1440 px and 390 px | Confirmed the layout fit, the image loaded, and the wallet dialog, dashboard navigation, mobile menu, and lookup form worked. Verified rejection of invalid and out-of-range passport IDs. |
+
+### Landing image prompt
+
+Built-in ImageGen created `frontend/public/images/refurbished-phone.webp`, encoded as a 70 KB WebP.
+
+```text
+Use case: product-mockup. Asset type: editorial photograph for the right side of WarrantyVault's hero. Premium, photorealistic studio shot of one unbranded graphite refurbished smartphone, rear three-quarter view with a restrained dual camera module, leaning diagonally against a low piece of textured charcoal stone. Landscape 3:2 framing, handset on the center-right with the full silhouette visible and unobstructed, dark negative space around it. Deep pine-gray backdrop (#111c18), subdued emerald rim light and neutral silver reflections on precision-machined edges, tactile graphite and stone. Quiet, credible fintech art direction with realistic optical depth. No text, logos, screens, interface cards, hands, floating objects, currency imagery, or watermarks.
+```
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
 - The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. Fuji deployment is pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
+- Wallet connection and contract reads are planned for Chunk 11. Live passport verification is planned for Chunk 13.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 10–16 | Frontend, wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
+| 11–16 | Wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 10. It will initialize the Next.js, TypeScript, and Tailwind frontend and build its shared layout, navigation, and responsive landing page.
+Approve Chunk 11. It will use ethers and the deployment bundle to connect the app to the local chain and MetaMask, then add network checks, balances, and transaction status handling.
 
-Suggested Chunk 9 commit message `feat: deploy and seed WarrantyVault on local Hardhat`.
+Suggested Chunk 10 commit message `feat: initialize the WarrantyVault frontend`.

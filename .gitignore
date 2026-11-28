@@ -5,6 +5,7 @@ node_modules/
 /blockchain/coverage/
 /frontend/.next/
 /frontend/out/
+/frontend/next-env.d.ts
 *.tsbuildinfo
 
 .env
