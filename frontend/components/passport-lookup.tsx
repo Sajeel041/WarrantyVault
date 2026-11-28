@@ -1,11 +1,5 @@
 import { Search } from "lucide-react";
-
-const passportIdPattern = "[1-9][0-9]{0,77}";
-const maxPassportId = (1n << 256n) - 1n;
-
-export function isPassportId(value: string): boolean {
-  return new RegExp(`^${passportIdPattern}$`).test(value) && BigInt(value) <= maxPassportId;
-}
+import { passportIdPattern } from "@/lib/passport-id";
 
 export function PassportLookup({ value, invalid = false }: { value?: string; invalid?: boolean }) {
   return (

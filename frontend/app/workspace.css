@@ -60,8 +60,11 @@
 .workspace-history summary { width: fit-content; color: var(--green); font-size: .88rem; font-weight: 800; }
 .workspace-history .record-histories { margin-top: .75rem; }
 .document-review > .record-hint { margin-top: .45rem; }
-.document-proof-list { display: grid; gap: .6rem 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: .7rem; }
+.document-proof-list { margin-block: .7rem; }
+.document-proof-list dt { color: var(--muted); font-size: .78rem; font-weight: 800; }
+.document-proof-list code { color: var(--green); font-size: .77rem; overflow-wrap: anywhere; }
 .document-review .workspace-form fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.document-buttons { display: flex; grid-column: 1 / -1; align-items: center; flex-wrap: wrap; gap: .5rem .9rem; }
 .document-preview { margin-top: .65rem; color: var(--green); font-size: .86rem; }
 .document-preview pre {
   max-height: 12rem;
@@ -92,6 +95,6 @@
 
 @media (max-width: 620px) {
   .wallet-workspace { width: calc(100% - 1.75rem); padding-bottom: 2.5rem; }
-  .workspace-action-grid, .document-proof-list, .document-review .workspace-form fieldset { grid-template-columns: minmax(0, 1fr); }
+  .workspace-action-grid, .document-review .workspace-form fieldset { grid-template-columns: minmax(0, 1fr); }
   .workspace-wallet-identity { flex-basis: 100%; }
 }

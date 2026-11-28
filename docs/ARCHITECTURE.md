@@ -46,7 +46,7 @@ To try the faucet, use a browser with MetaMask and the Hardhat Local network con
 
 Open `/seller` with the seeded seller account on Hardhat Local. `DeviceRegistered` events discover the seller's passports and `ArbiterApprovalSet` events provide the current arbiter choices. The dashboard queries those logs from the vault's deployment block. The fee, balance, seller totals, and passport status and ownership are read at the same block. **Refresh** and confirmed transactions update the view.
 
-Registration accepts a precomputed 32-byte device commitment or generates a random value for a local demo. The browser hashes the exact inspection file bytes and the UTF-8 warranty terms with SHA-256. Keep the originals to verify their hashes later. Chunk 16 adds evidence storage and server-side device commitments.
+Registration uses an approved seller's server-derived IMEI commitment by default. It also accepts a precomputed commitment or generates a random value for a local demo. The seller dashboard uploads the inspection file and UTF-8 warranty terms before requesting the registration signature. The transaction contains their SHA-256 hashes.
 
 The registration form shows the reserve, fee, and total funding. It checks seller and arbiter approvals, duplicate commitments, and token balance, then requests a MockUSDC approval for the funding total when the allowance is too low. After approval confirms, the wallet submits `registerDevice` with the quoted fee as its maximum. The seller can start coverage by delivering an unsold passport to the buyer or cancel the unsold registration to refund its reserve. The dashboard offers withdrawal when coverage is expired, a reserve remains, and there is no pending claim.
 
@@ -56,7 +56,7 @@ The registration form shows the reserve, fee, and total funding. It checks selle
 
 ### Owner dashboard
 
-`/owner` discovers passport IDs from incoming ERC-721 `Transfer` events and checks each current holder at the same block. It reads claim and repair histories for the connected wallet's passports. Remaining days, claim eligibility, and transfer availability reflect the latest observed block. The browser hashes a selected claim evidence file and sends its hash and the requested amount in `fileClaim`.
+`/owner` discovers passport IDs from incoming ERC-721 `Transfer` events and checks each current holder at the same block. It reads claim and repair histories for the connected wallet's passports. Remaining days, claim eligibility, and transfer availability reflect the latest observed block. The browser uploads a selected claim document and sends its hash and the requested amount in `fileClaim`.
 
 Owners transfer via `safeTransferFrom` after first-sale activation and once any pending claim is resolved. The contract enforces those restrictions. The same passport, original dates, remaining reserve, and history pass to the recipient. The workspace tracks transaction receipts and refreshes ownership and coverage after confirmation.
 
@@ -64,9 +64,25 @@ Owners transfer via `safeTransferFrom` after first-sale activation and once any 
 
 `/arbiter` uses original `DeviceRegistered` assignments and reads pending claims and repair histories at a single block. Primary arbiters can decide eligible claims immediately. Fallback arbiters use the contract's seven-day delay, measured from the claim filing block timestamp. A change to current arbiter approval affects new assignments. Existing assignments follow the original contract rules.
 
-Assigned arbiters can compare local copies of claim evidence, terms, and inspection documents against the on-chain SHA-256 hashes. Matching text is previewed in the browser, and supported PDFs and images can open locally. The browser hashes decision notes, rejection reasons, and repair documents before signing transactions. Chunk 16 adds secure evidence upload, storage, and access control.
+Assigned arbiters can open stored documents or compare local copies against the on-chain SHA-256 hashes. Matching text is previewed in the browser, and supported PDFs and images can open locally. The browser hashes decision notes and rejection reasons. Completed repair documents are uploaded before signing the transaction that records their hash.
 
 `/admin` reads contract ownership, the current fee, the treasury token balance, locked reserves, and registration, claim, and approval events. The contract owner can approve or disable a seller or arbiter for future registrations and assignments, and update the fee. The controls follow the connected role, and the contract enforces `onlyOwner` on each write.
+
+### Private evidence storage
+
+The Node route handlers under `/api/evidence` use a server-issued wallet challenge bound to the app origin, address, and chain ID. The nonce is valid for five minutes and is consumed on success. The signed-in wallet receives an HTTP-only, same-site cookie valid for 15 minutes. Each document request checks the session and reads the relevant roles and hashes directly from the current Hardhat deployment. [Sign-In with Ethereum specification](https://eips.ethereum.org/EIPS/eip-4361)
+
+| Document | Upload permission | Read permission |
+| --- | --- | --- |
+| Inspection and warranty terms | Approved registration seller | Original seller, current holder, and assigned arbiters |
+| Claim evidence | Current holder with active coverage and no pending claim | Original claimant and assigned arbiters, including after resale |
+| Repair record | Assigned arbiter eligible to record the repair | Original seller, current holder, and assigned arbiters |
+
+Uploads accept PDF, PNG, JPEG, WebP, and UTF-8 text up to 5 MiB per file. Warranty terms use UTF-8 text. The server checks content and calculates SHA-256 before writing the exact bytes by uploader and digest. The browser checks those hashes before signing. For reads, the server gets the authorized uploader and digest from the contract and verifies the stored bytes against that digest. The dashboard repeats the check before showing or downloading the document. The same comparison works with an existing local copy.
+
+The default directory is `frontend/.warrantyvault-private/` when the app runs from `frontend/`. Git and production file tracing exclude it. `WARRANTYVAULT_DATA_DIR` can point to an absolute private directory outside the app's public and build directories. The server normally uses the Hardhat RPC in the deployment bundle. `WARRANTYVAULT_RPC_URL` can point the backend to the same deployment when its RPC address differs from the browser's.
+
+Keep the private directory and its `imei.key` together when backing up or moving the app. The default store uses local files and relies on the operating system's filesystem permissions. Sessions run in one app process and expire on restart. Unlinked uploads can remain on disk if a transaction is abandoned. Earlier registrations that lack stored files can still be verified from a local copy. Consumers of the public lookup see only on-chain data.
 
 ## Blockchain development networks
 
@@ -329,9 +345,9 @@ interface IWarrantyVaultDesign is IERC721 {
 
 ### Public data and private evidence
 
-The chain holds device commitments, model and condition, wallet addresses, funded balances, timestamps, and hashes that reference off-chain material. Keep raw IMEIs, evidence files, full warranty terms, photos, diagnostics, and customer information in access-controlled off-chain storage. Public verification uses a passport ID or QR code.
+The chain holds device commitments, model and condition, wallet addresses, funded balances, timestamps, and hashes that reference off-chain material. Raw IMEIs are processed transiently to derive device commitments. Evidence files, full warranty terms, photos, and diagnostics belong in private storage. Public verification uses a passport ID or QR code.
 
-For device deduplication, the server can derive a deterministic HMAC-SHA256 commitment from a canonical IMEI and a server-only secret. Plain IMEI hashes are vulnerable to guessing because IMEIs have a structured, limited input space. The contract checks that a supplied commitment is unique. An arbitrary commitment supplied directly to the contract does not prove that it corresponds to a physical device. Use fictional IMEIs for demos and restrict any raw IMEI lookup to authorized users.
+For device deduplication, the server derives a deterministic HMAC-SHA256 commitment from the canonical 15-digit IMEI and a server-only key. The approved seller sends the IMEI in the request body for processing. The server retains the key and returns the commitment. Plain IMEI hashes are vulnerable to guessing because IMEIs have a structured, limited input space. Commitments support deduplication, and physical authenticity requires an independent inspection. Use fictional IMEIs for demos. Preserve the key across restarts so the same input keeps the same commitment.
 
 ### Design walkthrough
 

@@ -3,6 +3,8 @@
 import { Files, PackageOpen } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { DocumentReview } from "@/components/document-review";
+import { evidenceProofs } from "@/lib/evidence";
 import { CoverageStatus, coverageLabels, formatBlockDate, formatGrade, formatMockUsdc, type Passport } from "@/lib/passport";
 
 export type PassportAction =
@@ -68,6 +70,7 @@ export function PassportList({ passports, seller, loading, busy, onAction, activ
               {canWithdraw && <button type="button" className="button seller-secondary seller-withdraw" disabled={busy}
                 onClick={() => void onAction({ kind: "withdraw", id })}>Withdraw unused reserve</button>}
               {activity?.id === id && activity.notice}
+              {seller && <DocumentReview address={seller} proofs={evidenceProofs(passport)} />}
             </article>
           );
         })}

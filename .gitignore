@@ -4,6 +4,7 @@ node_modules/
 /blockchain/cache/
 /blockchain/coverage/
 /frontend/.next/
+/frontend/.warrantyvault-private/
 /frontend/out/
 /frontend/next-env.d.ts
 *.tsbuildinfo

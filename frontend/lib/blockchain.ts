@@ -42,8 +42,8 @@ export function getLocalContracts(runner: ContractRunner) {
   };
 }
 
-export async function withLocalProvider<T>(read: (provider: JsonRpcProvider) => Promise<T>): Promise<T> {
-  const request = new FetchRequest(localChain.rpcUrl);
+export async function withLocalProvider<T>(read: (provider: JsonRpcProvider) => Promise<T>, rpcUrl = localChain.rpcUrl): Promise<T> {
+  const request = new FetchRequest(rpcUrl);
   request.timeout = 6_000;
   const provider = new JsonRpcProvider(request, deployment.chainId, { staticNetwork: true });
   try {
@@ -68,15 +68,15 @@ async function getLiveContracts(provider: Provider) {
   return contracts;
 }
 
-type VaultSnapshot = ReturnType<typeof getLocalContracts> & { block: Block; fromBlock: number };
+export type VaultSnapshot = ReturnType<typeof getLocalContracts> & { block: Block; fromBlock: number };
 
-export async function withVaultSnapshot<T>(read: (snapshot: VaultSnapshot) => Promise<T>) {
+export async function withVaultSnapshot<T>(read: (snapshot: VaultSnapshot) => Promise<T>, rpcUrl?: string) {
   return withLocalProvider(async (provider) => {
     const fromBlock = deployment.contracts.WarrantyVault.blockNumber;
     const block = await provider.getBlock("latest");
     if (!block || block.number < fromBlock) throw new Error("The local deployment is out of date. Redeploy and seed the contracts.");
     return read({ ...await getLiveContracts(provider), block, fromBlock });
-  });
+  }, rpcUrl);
 }
 
 export async function readLocalContracts(address: string | null) {

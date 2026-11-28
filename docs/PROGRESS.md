@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–15 are complete. Chunk 16, Off-chain Evidence Management, is awaiting approval.
+Chunks 0–16 are complete. Chunk 17, the optional AI Claim Assistant, is awaiting approval.
 
 ## Completed work
 
@@ -26,6 +26,7 @@ Chunks 0–15 are complete. Chunk 16, Off-chain Evidence Management, is awaiting
 - Added wallet-free public passport verification with on-chain claims and repair history, coverage limits, and QR codes.
 - Built the owner dashboard with wallet-specific passports, claim submission, repair history, and resale transfers.
 - Completed the arbiter and admin dashboards for assigned claims, repair records, approvals, and fee configuration.
+- Added wallet-authorized private evidence uploads and retrieval, file integrity checks, and server-side IMEI commitments.
 
 ## Installed toolchain
 
@@ -285,6 +286,22 @@ The `/admin` dashboard shows locked reserves, treasury balance, registration and
 
 Chunk 16 adds secure upload, private storage and access control, and server-side device commitments. The current evidence review uses files the arbiter already has from the buyer or seller.
 
+## Chunk 16 off-chain evidence management
+
+The seller, owner, and arbiter dashboards save inspection files, warranty terms, claim evidence, and repair documents to private local storage. Uploads accept PDF, PNG, JPEG, WebP, and UTF-8 text up to 5 MiB per file. Registration and claims send the verified SHA-256 hashes to the contract. Wallet sign-in and the current on-chain assignment control each retrieval. Claim evidence follows the original claimant and assigned arbiters after resale. The current owner can read warranty and repair documents.
+
+Approved sellers can enter a fictional IMEI in the registration form. The server normalizes it and generates a deterministic HMAC-SHA256 commitment. The default private directory is `frontend/.warrantyvault-private/` and its `imei.key` keeps commitments stable across restarts. [Private storage and access rules](ARCHITECTURE.md#private-evidence-storage)
+
+| Check | Result |
+| --- | --- |
+| TypeScript, production build, and file tracing | Passed. Evidence endpoints are dynamic and the build traces exclude private storage. No dependencies were added. |
+| Request and file validation | Verified wallet signature matching, single-use nonces, cross-origin rejection, wallet binding, invalid IMEIs, oversized uploads, and MIME mismatches. |
+| Browser and contract integration | Registered with a server-derived commitment, filed a claim, opened its stored evidence as the arbiter, and saved a repair record. Checked that the SHA-256 hashes matched the exact bytes. Verified mobile layouts at 390 px and 320 px. |
+| Read permissions and persistence | Rejected anonymous, unrelated seller, admin, and subsequent owner reads of a buyer's private claim. Verified an older document from a local copy, detected altered stored bytes, and confirmed the files and commitment survived a production app restart. |
+| Contract tests | All 68 passed. The browser and API workflow used a separate Hardhat node and temporary evidence directory. |
+
+The storage directory and commitment key need to be backed up together. Sessions live in one app process and require a new wallet sign-in after restart. Uploads staged before a cancelled transaction can remain unlinked on disk.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
@@ -295,12 +312,11 @@ Chunk 16 adds secure upload, private storage and access control, and server-side
 
 | Chunks | Scope |
 | --- | --- |
-| 16 | Off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 16 to add secure evidence upload and retrieval, private access controls, and server-side device commitments.
+Approve Chunk 17 to add optional AI claim assistance, or proceed to Chunk 18 for complete local end-to-end verification.
 
-Suggested Chunk 15 commit message `feat: add warranty arbiter and admin dashboards`.
+Suggested Chunk 16 commit message `feat: store and verify private warranty evidence`.

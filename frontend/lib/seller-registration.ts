@@ -1,6 +1,8 @@
 import { MaxUint256, ZeroHash, isHexString, sha256, toUtf8Bytes } from "ethers";
 import deployment from "@/contracts/31337.json";
 import { getLocalContracts, withLocalProvider } from "@/lib/blockchain";
+import { maxEvidenceBytes } from "@/lib/evidence";
+import { requestDeviceCommitment } from "@/lib/evidence-client";
 import { formText, hashLocalFile, parseMockUsdc, parseWalletAddress } from "@/lib/vault-inputs";
 
 export const vaultAddress = deployment.contracts.WarrantyVault.address;
@@ -15,8 +17,6 @@ export async function prepareRegistration(form: FormData, seller: string, maxFee
   const model = formText(form, "model").trim();
   const grade = Number(formText(form, "grade"));
   if (!model || ![1, 2, 3].includes(grade)) throw new Error("Enter the device model and condition grade.");
-  const imeiCommitment = formText(form, "commitment").trim().toLowerCase();
-  if (!isHexString(imeiCommitment, 32) || imeiCommitment === ZeroHash) throw new Error("Enter a nonzero 32-byte device commitment.");
   const reserve = parseReserve(formText(form, "reserve"));
   if (reserve === null) throw new Error("Enter a positive repair reserve with up to six decimal places.");
   const days = formText(form, "duration");
@@ -33,17 +33,22 @@ export async function prepareRegistration(form: FormData, seller: string, maxFee
   if (!(inspection instanceof File) || inspection.size === 0 || !terms.trim()) {
     throw new Error("Select an inspection document and enter the warranty terms.");
   }
+  const termsBytes = toUtf8Bytes(terms);
+  if (inspection.size > maxEvidenceBytes || termsBytes.byteLength > maxEvidenceBytes) throw new Error("Each document must be 5 MiB or smaller.");
+  const imeiCommitment = form.has("imei") ? await requestDeviceCommitment(seller, formText(form, "imei"))
+    : formText(form, "commitment").trim().toLowerCase();
+  if (!isHexString(imeiCommitment, 32) || imeiCommitment === ZeroHash) throw new Error("Enter a nonzero 32-byte device commitment.");
 
   return {
-    imeiCommitment, model, grade,
-    inspectionHash: await hashLocalFile(inspection),
-    termsHash: sha256(toUtf8Bytes(terms)),
-    warrantyDurationSeconds: duration,
-    reserve, primaryArbiter, fallbackArbiter, maxFee,
+    inspection, terms,
+    registration: {
+      imeiCommitment, model, grade, inspectionHash: await hashLocalFile(inspection), termsHash: sha256(termsBytes),
+      warrantyDurationSeconds: duration, reserve, primaryArbiter, fallbackArbiter, maxFee,
+    },
   };
 }
 
-export async function checkRegistration(seller: string, registration: Awaited<ReturnType<typeof prepareRegistration>>) {
+export async function checkRegistration(seller: string, registration: Awaited<ReturnType<typeof prepareRegistration>>["registration"]) {
   return withLocalProvider(async (provider) => {
     const { vault, token } = getLocalContracts(provider);
     const [sellerApproved, primaryApproved, fallbackApproved, existingId, fee, balance, allowance] = await Promise.all([

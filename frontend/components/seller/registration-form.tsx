@@ -3,6 +3,7 @@
 import { Hexagon, PackagePlus } from "lucide-react";
 import { hexlify, randomBytes } from "ethers";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { evidenceFileAccept } from "@/lib/evidence";
 import { parseReserve } from "@/lib/seller-registration";
 import { formatMockUsdc } from "@/lib/passport";
 
@@ -18,6 +19,7 @@ type RegistrationFormProps = {
 
 export function RegistrationForm({ fee, balance, arbiters, ready, busy, onRegister, children }: RegistrationFormProps) {
   const [commitment, setCommitment] = useState("");
+  const [useCommitment, setUseCommitment] = useState(false);
   const [reserveInput, setReserveInput] = useState("20");
   const reserve = parseReserve(reserveInput);
   const total = fee !== null && reserve !== null ? fee + reserve : null;
@@ -29,6 +31,7 @@ export function RegistrationForm({ fee, balance, arbiters, ready, busy, onRegist
     if (await onRegister(new FormData(form))) {
       form.reset();
       setCommitment("");
+      setUseCommitment(false);
       setReserveInput("20");
     }
   }
@@ -39,7 +42,7 @@ export function RegistrationForm({ fee, balance, arbiters, ready, busy, onRegist
         <span className="step-icon"><PackagePlus size={22} aria-hidden="true" /></span>
         <div><h2 id="register-title">Register a device</h2><p>Set the repair reserve and issue a funded passport.</p></div>
       </div>
-      <form onSubmit={(event) => void submit(event)}>
+      <form method="post" onSubmit={(event) => void submit(event)}>
         <fieldset className="seller-fields" disabled={!ready || busy}>
           <div className="seller-field-grid">
             <label>Device model<input name="model" placeholder="e.g. iPhone 13" required /></label>
@@ -51,19 +54,25 @@ export function RegistrationForm({ fee, balance, arbiters, ready, busy, onRegist
             </label>
           </div>
           <div>
-            <label htmlFor="device-commitment">Device commitment</label>
+            <label htmlFor={useCommitment ? "device-commitment" : "device-imei"}>{useCommitment ? "Device commitment" : "Device IMEI"}</label>
             <div className="seller-commitment">
-              <input id="device-commitment" name="commitment" placeholder="0x…" value={commitment} required
-                onChange={(event) => setCommitment(event.target.value)} aria-describedby="commitment-help" />
-              <button className="button seller-secondary" type="button" onClick={() => setCommitment(hexlify(randomBytes(32)))}>
+              {useCommitment ? <input id="device-commitment" name="commitment" placeholder="0x…" value={commitment} required
+                onChange={(event) => setCommitment(event.target.value)} aria-describedby="commitment-help" /> :
+                <input id="device-imei" name="imei" inputMode="numeric" autoComplete="off" placeholder="15-digit IMEI"
+                  maxLength={40} required aria-describedby="commitment-help" />}
+              <button className="button seller-secondary" type="button" onClick={() => { setUseCommitment(true); setCommitment(hexlify(randomBytes(32))); }}>
                 <Hexagon size={15} aria-hidden="true" /> Generate demo
               </button>
             </div>
-            <p id="commitment-help" className="seller-hint">Paste a precomputed commitment or generate a random value for a demo. Keep the raw IMEI private.</p>
+            <p id="commitment-help" className="seller-hint">{useCommitment ? "Use a precomputed commitment or generate a random demo value."
+              : "The server derives a private commitment from the IMEI. The transaction contains only the commitment."}</p>
+            <button className="workspace-link" type="button" onClick={() => setUseCommitment(!useCommitment)}>
+              {useCommitment ? "Use an IMEI" : "Use a precomputed commitment"}
+            </button>
           </div>
-          <label>Inspection document<input name="inspection" type="file" required /></label>
+          <label>Inspection document<input name="inspection" type="file" accept={evidenceFileAccept} required /></label>
           <label>Warranty terms<textarea name="terms" rows={3} placeholder="Describe covered faults, exclusions, and claim terms." required /></label>
-          <p className="seller-hint">Registration stores a SHA-256 hash of each. Keep the original document and terms for later verification.</p>
+          <p className="seller-hint">The app stores private copies and writes only their SHA-256 hashes to the blockchain. Files can be up to 5 MiB.</p>
           <div className="seller-field-grid">
             <div>
               <label htmlFor="repair-reserve">Repair reserve (mUSDC)</label>
@@ -92,7 +101,7 @@ export function RegistrationForm({ fee, balance, arbiters, ready, busy, onRegist
         <div className="seller-form-actions">
           <button className="button button-solid" type="submit"
             disabled={!ready || busy || total === null || shortfall || arbiters.length < 2}>Register device</button>
-          <p className="seller-hint">Confirm funding approval if needed, then confirm registration in your wallet.</p>
+          <p className="seller-hint">Sign in for private evidence when prompted, then confirm funding and registration in your wallet.</p>
         </div>
       </form>
       {children}

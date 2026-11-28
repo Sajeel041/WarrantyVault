@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { ScanLine } from "lucide-react";
-import { isPassportId, PassportLookup } from "@/components/passport-lookup";
+import { PassportLookup } from "@/components/passport-lookup";
 import { PublicPassport } from "@/components/public-passport";
+import { isPassportId } from "@/lib/passport-id";
 
 export const metadata: Metadata = { title: "Verify a passport" };
 

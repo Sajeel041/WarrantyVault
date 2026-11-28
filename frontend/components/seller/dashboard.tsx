@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useWallet, type WalletWrite } from "@/components/wallet-provider";
 import { TransactionNotice } from "@/components/wallet-menu";
 import { getLocalContracts, localChain, walletErrorMessage } from "@/lib/blockchain";
+import { storeRegistrationEvidence } from "@/lib/evidence-client";
 import { formatMockUsdc } from "@/lib/passport";
 import { readSellerDashboard, type SellerDashboardData } from "@/lib/seller";
 import { checkRegistration, prepareRegistration, vaultAddress } from "@/lib/seller-registration";
@@ -74,8 +75,9 @@ export function SellerDashboard() {
     if (!localAddress || !data?.approved) return false;
     const seller = localAddress;
     return perform("Preparing registration", async (submit) => {
-      const registration = await prepareRegistration(form, seller, data.fee);
+      const { registration, inspection, terms } = await prepareRegistration(form, seller, data.fee);
       const { cost, allowance } = await checkRegistration(seller, registration);
+      await storeRegistrationEvidence(seller, inspection, terms, registration);
       if (allowance < cost) {
         const approved = await submit("Approve reserve and fee", (signer) => sendVaultTransaction(() =>
           getLocalContracts(signer).token.approve(vaultAddress, cost, { chainId: localChain.id })));

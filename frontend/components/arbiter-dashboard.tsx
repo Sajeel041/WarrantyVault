@@ -8,9 +8,11 @@ import { CoverageBadges, PassportFacts, PassportHistories, RecordBadge } from "@
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { decisionRestriction, readArbiterDashboard, repairRestriction, type ArbiterRecord } from "@/lib/arbiter";
 import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { evidenceFileAccept, evidenceProofs } from "@/lib/evidence";
+import { storePassportEvidence } from "@/lib/evidence-client";
 import { formatBlockDate, formatMockUsdc } from "@/lib/passport";
 import { useWalletWorkspace, type WorkspaceActivity } from "@/lib/use-wallet-workspace";
-import { formText, hashLocalFile, parseMockUsdc } from "@/lib/vault-inputs";
+import { formText, parseMockUsdc } from "@/lib/vault-inputs";
 
 type ReviewAction = "approve" | "reject" | "repair";
 
@@ -30,7 +32,7 @@ export function ArbiterDashboard() {
         if (restriction) throw new Error(restriction);
         const file = form.get("repair");
         if (!(file instanceof File) || file.size === 0) throw new Error("Select a completed repair document.");
-        const recordHash = await hashLocalFile(file);
+        const recordHash = await storePassportEvidence(address, "repair", passport.id, file);
         return (signer) => getLocalContracts(signer).vault.addServiceRecord(passport.id, recordHash, overrides);
       }
 
@@ -103,6 +105,7 @@ function ArbiterPassport({ record, address, timestamp, fallbackDelay, disabled, 
       </div>
       <p className="record-hint">{device.primaryArbiter === address ? "Primary arbiter assignment" : "Fallback arbiter assignment"}</p>
       <PassportFacts passport={passport} />
+      <DocumentReview address={address} proofs={evidenceProofs(passport, claims, history)} />
       {pending && (
         <section className="workspace-action" aria-label={`Claim #${pending.id} review`}>
           <h3>Pending claim #{pending.id.toString()}</h3>
@@ -111,23 +114,18 @@ function ArbiterPassport({ record, address, timestamp, fallbackDelay, disabled, 
             <div><dt>Filed</dt><dd>{formatBlockDate(pending.filedAt)}</dd></div>
             <div><dt>Claimant</dt><dd><code>{pending.claimant}</code></dd></div>
           </dl>
-          {pending.claimant !== address && <DocumentReview key={pending.id.toString()} proofs={[
-            { id: "evidence", label: "Claim evidence", hash: pending.evidenceHash },
-            { id: "terms", label: "Warranty terms", hash: device.termsHash },
-            { id: "inspection", label: "Inspection document", hash: device.inspectionHash },
-          ]} />}
           {claimBlock ? <p className="record-hint workspace-block">{claimBlock}</p> : (
             <>
               <p className="record-hint workspace-block">The browser hashes the decision notes or rejection reason for the on-chain record.</p>
               <div className="workspace-action-grid">
-                <form className="workspace-form" aria-label="Approve claim" onSubmit={(event) => void submit(event, "approve")}>
+                <form method="post" className="workspace-form" aria-label="Approve claim" onSubmit={(event) => void submit(event, "approve")}>
                   <fieldset disabled={disabled}>
                     <label>Payout (mUSDC)<input name="payout" inputMode="decimal" defaultValue={formatUnits(payoutLimit, 6)} required /></label>
                     <label>Decision notes<textarea name="decision" rows={3} required /></label>
                     <button type="submit" className="button button-solid">Approve claim</button>
                   </fieldset>
                 </form>
-                <form className="workspace-form" aria-label="Reject claim" onSubmit={(event) => void submit(event, "reject")}>
+                <form method="post" className="workspace-form" aria-label="Reject claim" onSubmit={(event) => void submit(event, "reject")}>
                   <fieldset disabled={disabled}>
                     <label>Rejection reason<textarea name="decision" rows={3} required /></label>
                     <button type="submit" className="button record-button">Reject claim</button>
@@ -141,10 +139,10 @@ function ArbiterPassport({ record, address, timestamp, fallbackDelay, disabled, 
       {repairBlock ? <p className="record-hint workspace-block">{repairBlock}</p> : (
         <details className="workspace-history">
           <summary>Add completed repair record</summary>
-          <form className="workspace-form workspace-block" onSubmit={(event) => void submit(event, "repair")}>
+          <form method="post" className="workspace-form workspace-block" onSubmit={(event) => void submit(event, "repair")}>
             <fieldset disabled={disabled}>
-              <label>Repair document<input name="repair" type="file" required /></label>
-              <p className="record-hint">Hash the repair document to append it to this passport's public repair history.</p>
+              <label>Repair document<input name="repair" type="file" accept={evidenceFileAccept} required /></label>
+              <p className="record-hint">The app saves the repair document privately and appends its hash to the passport history.</p>
               <button type="submit" className="button record-button">Record repair</button>
             </fieldset>
           </form>

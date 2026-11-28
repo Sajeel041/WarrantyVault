@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import type { FormEvent } from "react";
+import { DocumentReview } from "@/components/document-review";
 import { CoverageBadges, PassportFacts, PassportHistories } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { evidenceFileAccept, evidenceProofs } from "@/lib/evidence";
+import { storePassportEvidence } from "@/lib/evidence-client";
 import { claimRestriction, readOwnerDashboard, remainingWarrantyDays, transferRestriction, type OwnedPassport } from "@/lib/owner";
 import type { Passport } from "@/lib/passport";
-import { formText, hashLocalFile, parseMockUsdc, parseWalletAddress } from "@/lib/vault-inputs";
+import { formText, parseMockUsdc, parseWalletAddress } from "@/lib/vault-inputs";
 import { useWalletWorkspace, type WorkspaceActivity } from "@/lib/use-wallet-workspace";
 
 type OwnerAction = "claim" | "transfer";
@@ -31,7 +34,7 @@ export function OwnerDashboard() {
         }
         const evidence = form.get("evidence");
         if (!(evidence instanceof File) || evidence.size === 0) throw new Error("Select a claim evidence document.");
-        const evidenceHash = await hashLocalFile(evidence);
+        const evidenceHash = await storePassportEvidence(address, "claim", passport.id, evidence);
         return (signer) => getLocalContracts(signer).vault.fileClaim(passport.id, evidenceHash, amount, overrides);
       }
       const restriction = transferRestriction(passport);
@@ -90,11 +93,11 @@ function OwnerPassport({ record, timestamp, disabled, activity, onAction }: {
         <section className="workspace-action" aria-label="File a repair claim">
           <h3>File a repair claim</h3>
           {claimBlock ? <p className="record-hint">{claimBlock}</p> : (
-            <form className="workspace-form" onSubmit={(event) => void submit(event, "claim")}>
+            <form method="post" className="workspace-form" onSubmit={(event) => void submit(event, "claim")}>
               <fieldset disabled={disabled}>
                 <label>Requested amount (mUSDC)<input name="amount" inputMode="decimal" placeholder="5.00" required /></label>
-                <label>Claim evidence<input name="evidence" type="file" required /></label>
-                <p className="record-hint">The browser hashes the evidence file. Filing locks passport transfers until the claim is resolved.</p>
+                <label>Claim evidence<input name="evidence" type="file" accept={evidenceFileAccept} required /></label>
+                <p className="record-hint">The app saves the evidence privately and files its hash on-chain. Filing locks transfers until the claim is resolved.</p>
                 <button type="submit" className="button button-solid">Submit claim</button>
               </fieldset>
             </form>
@@ -114,6 +117,7 @@ function OwnerPassport({ record, timestamp, disabled, activity, onAction }: {
         </section>
       </div>
       <WorkspaceTransaction activity={activity} />
+      <DocumentReview address={passport.owner} proofs={evidenceProofs(passport, claims.filter((claim) => claim.claimant === passport.owner), history)} />
       <details className="workspace-history">
         <summary>Claim and repair history</summary>
         <PassportHistories claims={claims} history={history} />
