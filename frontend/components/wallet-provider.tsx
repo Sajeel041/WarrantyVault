@@ -13,6 +13,8 @@ type ChainRead =
   | { status: "ready"; data: Awaited<ReturnType<typeof readLocalContracts>> }
   | { status: "error"; message: string };
 
+export type WalletWrite = (signer: JsonRpcSigner) => Promise<{ hash: string }>;
+
 type WalletContextValue = {
   available: boolean | null;
   session: WalletSession;
@@ -24,7 +26,7 @@ type WalletContextValue = {
   transactionBusy: boolean;
   updateWallet: (action: "connect" | "switch") => Promise<void>;
   refresh: () => void;
-  runTransaction: (write: (signer: JsonRpcSigner) => Promise<{ hash: string }>) => Promise<boolean>;
+  runTransaction: (write: WalletWrite, onState?: (state: TransactionState) => void) => Promise<boolean>;
 };
 
 const emptySession: WalletSession = { address: null, chainId: null };
@@ -117,13 +119,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function runTransaction(write: (signer: JsonRpcSigner) => Promise<{ hash: string }>) {
+  async function runTransaction(write: WalletWrite, onState?: (state: TransactionState) => void) {
     const wallet = walletRef.current;
     const { address } = session;
     const confirmed = await transaction.run(() => {
       if (!wallet || !address) throw new Error("Connect a wallet before submitting a transaction.");
       return withLocalSigner(wallet, address, write);
-    });
+    }, onState);
     if (confirmed) refresh();
     return confirmed;
   }

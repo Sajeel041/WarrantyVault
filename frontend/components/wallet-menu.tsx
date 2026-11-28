@@ -7,7 +7,7 @@ import { getLocalContracts, localChain } from "@/lib/blockchain";
 import type { TransactionState } from "@/lib/use-local-transaction";
 import { useWallet } from "@/components/wallet-provider";
 
-function TransactionNotice({ state }: { state: TransactionState }) {
+export function TransactionNotice({ state }: { state: TransactionState }) {
   if (state.phase === "idle") return null;
   const labels = {
     signature: "Confirm in your wallet",

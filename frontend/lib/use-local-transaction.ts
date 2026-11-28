@@ -14,23 +14,27 @@ export function useLocalTransaction() {
   const [state, setState] = useState<TransactionState>({ phase: "idle" });
   const running = useRef(false);
 
-  async function run(send: () => Promise<{ hash: string }>) {
+  async function run(send: () => Promise<{ hash: string }>, onState?: (state: TransactionState) => void) {
     if (running.current) return false;
     running.current = true;
     let hash: string | undefined;
+    function report(state: TransactionState) {
+      setState(state);
+      onState?.(state);
+    }
     try {
-      setState({ phase: "signature" });
+      report({ phase: "signature" });
       ({ hash } = await send());
       const submittedHash = hash;
-      setState({ phase: "pending", hash: submittedHash });
+      report({ phase: "pending", hash: submittedHash });
       const receipt = await withLocalProvider((provider) => provider.waitForTransaction(submittedHash, 1, 60_000));
       if (!receipt) throw new Error("Confirmation is not available yet. Check the transaction hash before retrying.");
       if (receipt.status !== 1) throw new Error("The local chain reverted this transaction.");
-      setState({ phase: "confirmed", hash: receipt.hash, blockNumber: receipt.blockNumber });
+      report({ phase: "confirmed", hash: receipt.hash, blockNumber: receipt.blockNumber });
       return true;
     } catch (error) {
       const fallback = hash ? "The local chain could not confirm this transaction. Check its hash before retrying." : "The wallet could not submit the transaction.";
-      setState({ phase: "failed", message: walletErrorMessage(error, fallback), hash });
+      report({ phase: "failed", message: walletErrorMessage(error, fallback), hash });
       return false;
     } finally {
       running.current = false;

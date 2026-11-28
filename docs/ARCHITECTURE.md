@@ -5,14 +5,14 @@ This document covers the development environment and the WarrantyVault contract 
 | Directory | Purpose |
 | --- | --- |
 | `blockchain/` | The private CommonJS package for Solidity contracts, Hardhat tests, deployment scripts, and deployment manifests. |
-| `frontend/` | The planned Next.js application for public verification and the seller, owner, arbiter, and admin workflows. |
+| `frontend/` | The Next.js application for public verification and the seller, owner, arbiter, and admin workflows. |
 | `docs/` | Architecture decisions and verified implementation progress. |
 
 The project will use a local Hardhat chain for development and end-to-end testing before deploying to Avalanche Fuji. MockUSDC will fund and settle demonstration claims on both networks. The contract will track each device passport and its reserve. Private evidence and raw device identifiers will be kept off-chain.
 
 ## Frontend structure
 
-The Next.js App Router serves the landing page, passport lookup, and entry pages for the four stakeholder dashboards. The public lookup validates positive `uint256` passport IDs and passes them through the URL. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
+The Next.js App Router serves the landing page, passport lookup, seller dashboard, and entry pages for the owner, arbiter, and admin dashboards. The public lookup validates positive `uint256` passport IDs and passes them through the URL. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
 
 | Path | Purpose |
 | --- | --- |
@@ -41,6 +41,14 @@ Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use `np
 | Transaction receipt | Reports the mined result with the transaction hash, block, status, and event logs. |
 
 To try the faucet, use a browser with MetaMask and the Hardhat Local network configured below. Open **Connect wallet**, approve **Connect browser wallet**, and switch to Hardhat Local if prompted by the app. Select **Mint 1,000 mUSDC** and confirm the transaction in the wallet. The dialog displays the receipt block and hash when confirmed.
+
+### Seller dashboard
+
+Open `/seller` with the seeded seller account on Hardhat Local. `DeviceRegistered` events discover the seller's passports and `ArbiterApprovalSet` events provide the current arbiter choices. The dashboard queries those logs from the vault's deployment block. The fee, balance, seller totals, and passport status and ownership are read at the same block. **Refresh** and confirmed transactions update the view.
+
+Registration accepts a precomputed 32-byte device commitment or generates a random value for a local demo. The browser hashes the exact inspection file bytes and the UTF-8 warranty terms with SHA-256. Keep the originals to verify their hashes later. Chunk 16 adds evidence storage and server-side device commitments.
+
+The registration form shows the reserve, fee, and total funding. It checks seller and arbiter approvals, duplicate commitments, and token balance, then requests a MockUSDC approval for the funding total when the allowance is too low. After approval confirms, the wallet submits `registerDevice` with the quoted fee as its maximum. The seller can start coverage by delivering an unsold passport to the buyer or cancel the unsold registration to refund its reserve. The dashboard offers withdrawal when coverage is expired, a reserve remains, and there is no pending claim.
 
 ## Blockchain development networks
 

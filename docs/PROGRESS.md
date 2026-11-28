@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–11 are complete. Chunk 12, Seller Dashboard, is awaiting approval.
+Chunks 0–12 are complete. Chunk 13, Public Passport Verification, is awaiting approval.
 
 ## Completed work
 
@@ -22,6 +22,7 @@ Chunks 0–11 are complete. Chunk 12, Seller Dashboard, is awaiting approval.
 - Deployed the two-contract demo to the standalone local node, published the manifest and frontend ABIs, and seeded the seller and arbiter roles.
 - Initialized the Next.js frontend, shared navigation and styling, responsive landing page, passport lookup entry, and four dashboard routes.
 - Connected the wallet dialog to the local contracts and added browser wallet authorization, network switching, balances, and the MockUSDC faucet.
+- Built the seller dashboard for funded registration, first-sale activation, unsold cancellation, eligible reserve withdrawal, and live seller statistics.
 
 ## Installed toolchain
 
@@ -226,22 +227,38 @@ The frontend now uses `ethers@6.17.0` with the local addresses and ABIs in `fron
 
 The browser tests used an injected wallet backed by Hardhat. The MetaMask extension setup and manual faucet workflow are documented in [wallet and contract access](ARCHITECTURE.md#wallet-and-contract-access). The first combined source edit timed out in permission review. Smaller edits applied successfully.
 
+## Chunk 12 seller dashboard
+
+Open `http://127.0.0.1:3000/seller` with the seeded seller wallet on Hardhat Local. The registration form shows the repair reserve, current fee, and total funding cost. It accepts a precomputed device commitment or generates a random demo commitment. The browser calculates SHA-256 hashes of the inspection file and warranty terms. Registration writes those hashes to the contract along with the commitment and coverage details. The connected wallet approves the funding total when needed and signs the registration.
+
+The passport list and seller statistics read live contract data. Sellers can start the warranty and transfer a funded passport to the buyer, cancel an unsold registration, or withdraw an expired reserve once any pending claim is resolved. Transaction progress, errors, block numbers, and hashes appear beside the action.
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd run typecheck` and `npm.cmd run build` | Passed. The production build includes `/seller` and the existing public and stakeholder routes. No dependencies were added. |
+| Chromium at 1440 px, 390 px, and 320 px | Verified the dashboard layout, disconnected state, network switching, arbiter choices, and funding quote. |
+| Browser registration against isolated Hardhat | Verified the document hashes, two 20 mUSDC reserves, and 2 mUSDC fee per passport. A duplicate was blocked before signing. Retrying a declined registration reused the confirmed token allowance. |
+| Browser passport actions against isolated Hardhat | Activated one warranty and verified buyer ownership, cancelled the second passport, and confirmed a pending claim blocked withdrawal after expiry. After resolution, withdrawal returned the remaining reserve. Seller statistics showed 2 registrations, 1 activation, 1 cancellation, 40 mUSDC returned, and 0 mUSDC locked. |
+| `npm.cmd exec --offline -- hardhat test --no-compile` | All 68 contract tests passed. |
+
+The browser tests used an injected test wallet and a separate Hardhat node. The seeded local demo remains available at its existing RPC address. Secure evidence storage and server-side device commitments are scheduled for Chunk 16.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
 - The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. Fuji deployment is pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
-- The wallet dialog can read and write on the local chain. Live passport verification is planned for Chunk 13.
+- The dashboard targets Hardhat Local. Live public passport verification is planned for Chunk 13.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 12–16 | Stakeholder dashboards, public verification, and off-chain evidence management. |
+| 13–16 | Public verification, remaining stakeholder dashboards, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 12. It will connect the seller dashboard to on-chain registration, funding approvals, activation, cancellation, and eligible reserve withdrawals.
+Approve Chunk 13. It will let anyone look up a passport on-chain and view its coverage, expiry, claim and repair history, and a shareable QR code.
 
-Suggested Chunk 11 commit message `feat: connect the wallet and local WarrantyVault contracts`.
+Suggested Chunk 12 commit message `feat: build the funded warranty seller dashboard`.
