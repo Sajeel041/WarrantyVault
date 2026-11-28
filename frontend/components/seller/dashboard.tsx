@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Coins, RefreshCw, Wallet } from "lucide-react";
+import { CircleCheck, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useWallet, type WalletWrite } from "@/components/wallet-provider";
 import { TransactionNotice } from "@/components/wallet-menu";
@@ -124,7 +124,7 @@ export function SellerDashboard() {
         <div><h1>Seller dashboard</h1><p>Register devices, fund coverage, and manage your warranty passports.</p></div>
         <button type="button" className="button seller-secondary" disabled={!localAddress || busy || loading}
           onClick={() => { setRevision((current) => current + 1); wallet.refresh(); }}>
-          <RefreshCw size={16} aria-hidden="true" /> Refresh
+          <RefreshCw className={loading ? "status-spinner" : undefined} size={16} aria-hidden="true" /> Refresh
         </button>
       </div>
       <section className="seller-account" aria-label="Seller wallet">
@@ -139,9 +139,15 @@ export function SellerDashboard() {
           {data?.approved && <CircleCheck size={15} aria-hidden="true" />}{status}
         </span>
         {!address && <button type="button" className="button button-solid" disabled={!wallet.available || wallet.walletBusy}
-          onClick={() => void wallet.updateWallet("connect")}>Connect seller wallet</button>}
+          onClick={() => void wallet.updateWallet("connect")}>
+          {wallet.walletBusy && <LoaderCircle className="status-spinner" size={16} aria-hidden="true" />}
+          {wallet.walletBusy ? "Check your wallet…" : "Connect seller wallet"}
+        </button>}
         {address && !localAddress && <button type="button" className="button button-solid" disabled={wallet.walletBusy}
-          onClick={() => void wallet.updateWallet("switch")}>Switch network</button>}
+          onClick={() => void wallet.updateWallet("switch")}>
+          {wallet.walletBusy && <LoaderCircle className="status-spinner" size={16} aria-hidden="true" />}
+          {wallet.walletBusy ? "Check your wallet…" : "Switch network"}
+        </button>}
       </section>
       {wallet.available === false && <p className="seller-hint seller-message">Open WarrantyVault in a browser with MetaMask or another compatible wallet to sign seller transactions.</p>}
       {error && <p className="seller-error" role="alert">{error}</p>}

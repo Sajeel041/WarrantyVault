@@ -2,6 +2,7 @@
 
 import { formatUnits } from "ethers";
 import type { FormEvent } from "react";
+import { LoadingStatus } from "@/components/loading-status";
 import { RecordBadge } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { getContracts, vaultChain } from "@/lib/blockchain";
@@ -45,7 +46,7 @@ export function AdminDashboard() {
       walletLabel="Admin wallet" wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}
       badge={data ? <RecordBadge tone={data.authorized ? "positive" : "attention"}>{data.authorized ? "Contract owner" : "Administrator wallet required"}</RecordBadge> : undefined}>
       {!address && <p className="record-panel record-hint">Connect your admin wallet on {vaultChain.name} to view platform settings.</p>}
-      {loading && !data && <p className="record-panel record-hint" role="status">Reading platform settings…</p>}
+      {loading && !data && <LoadingStatus className="record-panel record-hint">Reading platform settings…</LoadingStatus>}
       {data && <>
         {!data.authorized && <p className="record-panel record-hint">Connect the contract owner to change approvals and fees.</p>}
         <dl className="workspace-stats" aria-label="Platform statistics">

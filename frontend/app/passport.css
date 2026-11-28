@@ -1,6 +1,6 @@
 .verification-page {
-  width: min(72rem, calc(100% - 4.5rem));
-  padding-block: clamp(2rem, 5vw, 3.5rem) 4rem;
+  width: min(76rem, calc(100% - 4.5rem));
+  padding-block: clamp(1.5rem, 4.5vw, 3.8rem) 4rem;
 }
 
 .verification-search {
@@ -8,14 +8,14 @@
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: center;
   gap: 1.2rem;
-  margin-bottom: 1.3rem;
-  padding: clamp(1rem, 3vw, 1.65rem);
-  border: 1px solid #d3e5d6;
-  border-radius: .9rem;
-  background: #e8f3e7;
+  margin-bottom: 1.35rem;
+  padding: clamp(1.15rem, 3.4vw, 2.45rem);
+  border: 1px solid #d1e0ca;
+  border-radius: 1.25rem;
+  background: linear-gradient(115deg, #eaf2e4, #dfeeda);
 }
 
-.verification-search h1 { font-size: clamp(1.55rem, 3.5vw, 2.25rem); font-weight: 800; line-height: 1.15; letter-spacing: -.045em; }
+.verification-search h1 { font-size: clamp(1.75rem, 3.85vw, 3rem); font-weight: 850; line-height: 1.08; letter-spacing: -.065em; }
 .verification-search .verify-intro { align-items: flex-start; }
 .verification-search .verify-intro p { font-size: .9rem; }
 .verification-search .form-error { margin-top: .4rem; }
@@ -26,11 +26,37 @@
 .record-panel {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: .9rem;
+  border-radius: 1.08rem;
   padding: clamp(1rem, 2.5vw, 1.45rem);
   background: white;
   overflow-wrap: anywhere;
+  box-shadow: 0 .45rem 1.8rem #1c392709;
 }
+
+.verification-loading { min-height: 6rem; display: flex; align-items: center; }
+.verification-device { padding: 0; }
+.verified-device-heading {
+  align-items: flex-start;
+  padding: clamp(1.2rem, 2.7vw, 1.85rem);
+  border-radius: 1rem 1rem 0 0;
+  color: var(--night-text);
+  background: radial-gradient(ellipse at 100% -10%, #2a523b, transparent 70%), #13271d;
+}
+.verified-device-heading .record-caption { color: var(--mint); font-size: .82rem; }
+.verified-device-heading h2 { margin-top: .35rem; font-size: clamp(1.55rem, 3vw, 2.35rem); letter-spacing: -.055em; }
+.verified-device-details { padding: clamp(.95rem, 2.65vw, 1.65rem); }
+.verified-device-details .record-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-top: 0; }
+.verified-device-details .record-facts > div { padding: .7rem .8rem; border-radius: .73rem; background: #f2f6ef; }
+.verified-device-details .record-facts > :first-child {
+  display: flex;
+  grid-row: span 2;
+  flex-direction: column;
+  justify-content: center;
+  padding: .9rem;
+  background: linear-gradient(135deg, #e3f4d5, #eef7e9);
+}
+.verified-device-details .record-facts > :first-child dd { font-size: clamp(1.3rem, 2.35vw, 2.1rem); letter-spacing: -.045em; }
+.verified-device-details .chain-explorer-link { display: inline-flex; align-items: center; gap: .24rem; white-space: nowrap; }
 
 .record-heading, .record-section-heading, .record-meta {
   display: flex;
@@ -75,8 +101,9 @@
 .record-button:hover:not(:disabled) { background: #eef6ef; }
 .record-button:disabled { opacity: .55; cursor: default; }
 
-.verification-share { display: grid; justify-items: center; gap: .65rem; text-align: center; }
-.verification-share canvas { width: 168px !important; height: auto !important; max-width: 100%; }
+.verification-share { display: grid; justify-items: center; gap: .8rem; text-align: center; }
+.verification-qr-frame { border: 1px solid #cfe2ca; border-radius: .95rem; padding: .34rem; background: #fff; }
+.verification-share canvas { display: block; width: 168px !important; height: auto !important; max-width: 100%; border-radius: .65rem; }
 .verification-share h3, .verification-limits h3, .record-section-heading h3 { font-weight: 800; }
 .verification-limits {
   display: flex;
@@ -109,4 +136,6 @@
 @media (max-width: 620px) {
   .verification-page { width: calc(100% - 1.75rem); padding-bottom: 2.5rem; }
   .verification-record-grid, .record-histories { grid-template-columns: minmax(0, 1fr); }
+  .verified-device-details .record-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .verified-device-details .record-facts > :first-child { grid-column: 1 / -1; grid-row: auto; }
 }

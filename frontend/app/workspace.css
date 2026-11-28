@@ -1,4 +1,4 @@
-.wallet-workspace { width: min(72rem, calc(100% - 4.5rem)); padding-block: clamp(2rem, 5vw, 3.75rem) 4rem; }
+.wallet-workspace { width: min(76rem, calc(100% - 4.5rem)); padding-block: clamp(1.5rem, 4.5vw, 3.8rem) 4rem; }
 .wallet-workspace > * + * { margin-top: 1.05rem; }
 .workspace-heading, .workspace-wallet, .workspace-wallet-identity {
   display: flex;
@@ -7,9 +7,18 @@
   gap: .8rem 1.2rem;
 }
 
-.workspace-heading { justify-content: space-between; }
-.workspace-heading h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 800; line-height: 1.12; letter-spacing: -.055em; }
-.workspace-heading p { margin-top: .35rem; color: var(--muted); }
+.workspace-heading {
+  justify-content: space-between;
+  padding: clamp(1.25rem, 3.5vw, 2.6rem);
+  border-radius: 1.25rem;
+  color: var(--night-text);
+  background: radial-gradient(ellipse at 100% -10%, #2a523b, transparent 72%), #13271d;
+}
+.workspace-heading h1 { font-size: clamp(2rem, 4.2vw, 3.35rem); font-weight: 800; line-height: 1.08; letter-spacing: -.065em; }
+.workspace-heading p { margin-top: .35rem; color: var(--night-muted); }
+.workspace-heading .record-button { background: #dff4d619; border-color: #dff4d64a; color: var(--night-text); }
+.workspace-heading .record-button:hover:not(:disabled) { background: #dff4d633; }
+.workspace-heading :focus-visible { outline-color: var(--mint); }
 .workspace-wallet-identity { flex: 1 1 17rem; min-width: 0; flex-wrap: nowrap; gap: .75rem; }
 .workspace-wallet-identity > div { min-width: 0; }
 .workspace-wallet strong, .workspace-wallet-identity p:last-child { font-size: .87rem; font-weight: 750; }
@@ -98,4 +107,5 @@
   .wallet-workspace { width: calc(100% - 1.75rem); padding-bottom: 2.5rem; }
   .workspace-action-grid, .document-review .workspace-form fieldset { grid-template-columns: minmax(0, 1fr); }
   .workspace-wallet-identity { flex-basis: 100%; }
+  .workspace-form :is(input, textarea, select) { font-size: 1rem; }
 }

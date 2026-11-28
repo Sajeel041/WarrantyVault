@@ -1,6 +1,7 @@
 {
   "network": "fuji",
   "chainId": 43113,
+  "featuredPassportId": "1",
   "rpcUrl": "https://avalanche-fuji-c-chain-rpc.publicnode.com",
   "contracts": {
     "MockUSDC": {

@@ -1,5 +1,6 @@
 .seller-dashboard {
-  padding-block: clamp(2rem, 5vw, 3.75rem) 4rem;
+  width: min(76rem, calc(100% - 4.5rem));
+  padding-block: clamp(1.5rem, 4.5vw, 3.8rem) 4rem;
 }
 
 .seller-heading, .seller-account, .seller-panel-header, .seller-passport-heading {
@@ -9,15 +10,25 @@
 }
 
 .seller-heading, .seller-passport-heading { justify-content: space-between; }
-.seller-heading { margin-bottom: 1.5rem; }
+.seller-heading {
+  margin-bottom: 1.05rem;
+  padding: clamp(1.25rem, 3.5vw, 2.6rem);
+  border-radius: 1.25rem;
+  color: var(--night-text);
+  background: radial-gradient(ellipse at 100% -10%, #2a523b, transparent 72%), #13271d;
+}
 .seller-heading h1 {
-  font-size: clamp(2rem, 4vw, 3rem);
+  font-size: clamp(2rem, 4.2vw, 3.35rem);
   font-weight: 800;
-  letter-spacing: -.055em;
-  line-height: 1.12;
+  letter-spacing: -.065em;
+  line-height: 1.08;
 }
 
 .seller-heading p, .seller-panel-header p { margin-top: .35rem; color: var(--muted); }
+.seller-heading p { color: var(--night-muted); }
+.seller-heading .seller-secondary { background: #dff4d619; border-color: #dff4d64a; color: var(--night-text); }
+.seller-heading .seller-secondary:hover:not(:disabled) { background: #dff4d633; }
+.seller-heading :focus-visible { outline-color: var(--mint); }
 .seller-account, .seller-panel, .seller-stats > div {
   border: 1px solid var(--line);
   border-radius: .9rem;
@@ -181,15 +192,17 @@
 }
 
 @media (max-width: 920px) {
+  .seller-dashboard { width: calc(100% - 2.25rem); }
   .seller-grid { grid-template-columns: minmax(0, 1fr); }
   .seller-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 540px) {
-  .seller-dashboard { padding-bottom: 2.5rem; }
+  .seller-dashboard { width: calc(100% - 1.75rem); padding-bottom: 2.5rem; }
   .seller-heading { flex-wrap: wrap; }
   .seller-account-identity { flex-basis: 100%; }
   .seller-stats > div { padding: .75rem; }
   .seller-field-grid, .seller-commitment, .seller-device-actions form { grid-template-columns: minmax(0, 1fr); }
   .seller-commitment .button, .seller-device-actions .button { justify-self: start; }
+  .seller-dashboard :is(input, textarea, select) { font-size: 1rem; }
 }

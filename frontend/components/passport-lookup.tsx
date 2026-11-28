@@ -8,7 +8,7 @@ export function PassportLookup({ value, invalid = false }: { value?: string; inv
       <div className="lookup-field">
         <Search size={19} aria-hidden="true" />
         <input id="passport-id" name="passport" type="text" inputMode="numeric" autoComplete="off"
-          placeholder="Enter passport ID" defaultValue={value} maxLength={78} pattern={passportIdPattern}
+          placeholder="Passport ID" defaultValue={value} maxLength={78} pattern={passportIdPattern}
           aria-invalid={invalid || undefined} aria-describedby={invalid ? "passport-error" : undefined}
           title="Enter a positive whole-number passport ID" required />
       </div>

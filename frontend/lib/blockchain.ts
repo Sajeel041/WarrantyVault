@@ -171,17 +171,42 @@ async function getLiveContractsOnWallet(provider: BrowserProvider) {
   await getLiveContracts(provider);
 }
 
-function errorCode(error: unknown) {
+function walletFailure(error: unknown) {
   if (typeof error !== "object" || error === null) return undefined;
-  const failure = error as { code?: number | string; info?: { error?: { code?: number } } };
-  return failure.info?.error?.code ?? failure.code;
+  return error as {
+    code?: number | string;
+    event?: string;
+    response?: { statusCode?: number };
+    info?: { error?: { code?: number }; responseStatus?: string };
+    error?: { code?: number };
+  };
+}
+
+function errorCode(error: unknown) {
+  const failure = walletFailure(error);
+  return failure?.info?.error?.code ?? failure?.error?.code ?? failure?.code;
 }
 
 export function walletErrorMessage(error: unknown, fallback: string) {
+  const failure = walletFailure(error);
   const code = errorCode(error);
-  if (code === 4001 || code === "ACTION_REJECTED") return "You declined the request in your wallet.";
+  if (code === 4001 || failure?.code === "ACTION_REJECTED") return "You declined the request in your wallet. Start it again when you’re ready.";
   if (code === -32002) return "Open your wallet to finish the existing request.";
-  if (code === "INSUFFICIENT_FUNDS") return `This account needs ${vaultChain.gasCurrency} to pay for gas.`;
+  if (failure?.code === "INSUFFICIENT_FUNDS") return `This account needs ${vaultChain.gasCurrency} to pay for gas.`;
+  if (code === 4100) return "Allow this site to access your selected account in your wallet.";
+  if (code === 4900) return "Your wallet is disconnected. Open it and reconnect.";
+  if (code === 4901 || failure?.event === "changed") return `Switch your wallet to ${vaultChain.name} and check the selected account.`;
+  const responseStatus = failure?.info?.responseStatus;
+  if (code === -32005 || failure?.response?.statusCode === 429 || (typeof responseStatus === "string" && responseStatus.startsWith("429"))) {
+    return `${vaultChain.name} reached its request limit. Wait a moment and try again.`;
+  }
+  if (failure?.code === "TIMEOUT") return `${vaultChain.name} took too long to respond. Try again in a moment.`;
+  if (failure?.code === "NETWORK_ERROR" || failure?.code === "SERVER_ERROR") {
+    return `Could not reach ${vaultChain.name}. Check the connection and try again.`;
+  }
+  if (failure?.code === "NONCE_EXPIRED" || failure?.code === "REPLACEMENT_UNDERPRICED") {
+    return "Another transaction may already be using this account. Check your wallet’s activity before retrying.";
+  }
   if (error instanceof Error && error.name === "Error" && code === undefined) return error.message;
   return fallback;
 }

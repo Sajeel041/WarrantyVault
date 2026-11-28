@@ -8,6 +8,7 @@ import { WalletMenu } from "@/components/wallet-menu";
 import { workspaces } from "@/lib/workspaces";
 
 const overviewLinks = [
+  { href: "/verify", label: "Verify a passport" },
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#buyers", label: "For buyers" },
   { href: "/#sellers", label: "For sellers" },

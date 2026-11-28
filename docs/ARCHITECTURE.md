@@ -12,26 +12,28 @@ The project uses Hardhat for local development and end-to-end testing. The secon
 
 ## Frontend structure
 
-The Next.js App Router serves the landing page, public passport verification, and dedicated seller, owner, arbiter, and admin dashboards. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
+The Next.js App Router serves the landing page, public passport verification, and dedicated seller, owner, arbiter, and admin dashboards. The landing page accepts a passport ID directly and offers a shortcut to a real passport when the selected deployment has a featured ID. The Fuji bundle features Passport #1 from the end-to-end demo. The wallet dialog reads coverage totals for the selected chain and handles signed MockUSDC faucet transactions.
 
 | Path | Purpose |
 | --- | --- |
 | `frontend/app/` | Shared layout, landing page, public `/verify` route, and the seller, owner, arbiter, and admin routes. |
 | `frontend/app/globals.css` | Tailwind and shared colors, typography, buttons, and responsive layout styles. |
-| `frontend/components/` | Branding, navigation, wallet entry dialog, and the reusable passport form. |
-| `frontend/lib/` | Dashboard route names and descriptions used by both navigation and route pages. |
+| `frontend/components/` | Navigation, wallet dialog, passport lookup and history, shared loading states, and role dashboards. |
+| `frontend/lib/` | Wallet and chain access, transaction handling, dashboard reads, and server-side evidence services. |
 | `frontend/contracts/` | Chain-specific contract addresses and ABIs from the deployment script. |
 | `frontend/public/images/` | Bundled landing page photography. |
 
-Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use the Node.js version range in `frontend/package.json` for built-in SQLite support. Use `npm.cmd run typecheck` to check TypeScript and `npm.cmd run build` to verify production output. Manrope and the hero image are served locally.
+Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use the Node.js version range in `frontend/package.json` for built-in SQLite support. Use `npm.cmd run typecheck` to check TypeScript and `npm.cmd run build` to verify production output. Manrope and the hero image are served locally. The shared layout adapts the navigation, dashboard forms, and public passport card for small screens. [Setup and verification](../README.md#run-the-app)
 
 ### Wallet and contract access
 
 `frontend/lib/blockchain.ts` selects a deployment bundle using the build-time `NEXT_PUBLIC_WARRANTYVAULT_NETWORK` setting. `localhost` is the default and selects `frontend/contracts/31337.json`. `fuji` selects the public deployment in `frontend/contracts/43113.json`. A bundle with `contracts: null` displays an undeployed message and skips contract requests. The frontend uses the public RPC in the selected bundle and checks the chain ID and deployed bytecode hashes. `BrowserProvider` checks the wallet's chain and account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The transaction hook tracks confirmations through the selected chain and refreshes balances once the receipt succeeds. On Fuji, the shared receipt links to the confirmed transaction in Avalanche Builder Hub.
 
+Wallet and dashboard actions show pending confirmation, success, and actionable errors. If a transaction was submitted and its confirmation lookup fails, the status keeps its hash so the user can check it before retrying. On Fuji, that hash links to the explorer.
+
 | Term | What it does here |
 | --- | --- |
-| Provider | Connects the app to a blockchain and relays requests. The public provider connects directly to the local node. |
+| Provider | Connects the app to a blockchain and relays requests. The public provider connects to the selected deployment's RPC. |
 | Wallet | Manages accounts and asks the user to authorize signatures. MetaMask is an example. |
 | Signer | Represents an authorized wallet account and submits transactions from that address. |
 | ABI | Describes a contract's functions and events so ethers can encode calls and decode replies. |
@@ -72,7 +74,7 @@ Assigned arbiters can also compare local copies of documents against the on-chai
 
 ### Private evidence storage
 
-The Node route handlers under `/api/evidence` use a server-issued wallet challenge bound to the app origin, address, and chain ID. The nonce is valid for five minutes and is consumed on success. The signed-in wallet receives an HTTP-only, same-site cookie valid for 15 minutes. Each document request checks the session and reads the relevant roles and hashes directly from the current Hardhat deployment. [Sign-In with Ethereum specification](https://eips.ethereum.org/EIPS/eip-4361)
+The Node route handlers under `/api/evidence` use a server-issued wallet challenge bound to the app origin, address, and chain ID. The nonce is valid for five minutes and is consumed on success. The signed-in wallet receives an HTTP-only, same-site cookie valid for 15 minutes. Each document request checks the session and reads the relevant roles and hashes directly from the selected deployment. [Sign-In with Ethereum specification](https://eips.ethereum.org/EIPS/eip-4361)
 
 | Document | Upload permission | Read permission |
 | --- | --- | --- |

@@ -1,8 +1,9 @@
 "use client";
 
-import { Info, RefreshCw } from "lucide-react";
+import { ExternalLink, Info, RefreshCw } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useState } from "react";
+import { LoadingStatus } from "@/components/loading-status";
 import { CoverageBadges, PassportFacts, PassportHistories } from "@/components/passport-record";
 import { vaultChain, walletErrorMessage } from "@/lib/blockchain";
 import { readPublicPassport } from "@/lib/passport";
@@ -31,7 +32,11 @@ export function PublicPassport({ id }: { id: string }) {
     setRevision((current) => current + 1);
   }
 
-  if (lookup.status === "loading") return <p className="record-panel record-hint" role="status">Reading passport #{id} from the blockchain…</p>;
+  if (lookup.status === "loading") return (
+    <div className="record-panel verification-loading">
+      <LoadingStatus>Reading passport #{id} from {vaultChain.name}…</LoadingStatus>
+    </div>
+  );
   if (lookup.status === "error") return (
     <section className="record-panel">
       <p className="record-error" role="alert">{lookup.message}</p>
@@ -45,20 +50,22 @@ export function PublicPassport({ id }: { id: string }) {
   return (
     <article className="verification-result" aria-label={`Passport #${id}`}>
       <div className="verification-record-grid">
-        <section className="record-panel">
-          <div className="record-heading">
+        <section className="record-panel verification-device">
+          <div className="record-heading verified-device-heading">
             <div><p className="record-caption">Passport #{id}</p><h2>{passport.device.model}</h2></div>
             <CoverageBadges passport={passport} />
           </div>
-          <PassportFacts passport={passport} />
-          <div className="record-meta">
-            <p className="record-hint">{vaultChain.name} · {vaultChain.explorerUrl ? (
-              <a className="chain-explorer-link" href={`${vaultChain.explorerUrl}/block/${blockNumber}`} target="_blank" rel="noopener noreferrer"
-                aria-label={`View block ${blockNumber} on Fuji Explorer`}>
-                Block {blockNumber}
-              </a>
-            ) : `Block ${blockNumber}`}</p>
-            <button type="button" className="button record-button" onClick={refresh}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
+          <div className="verified-device-details">
+            <PassportFacts passport={passport} />
+            <div className="record-meta">
+              <p className="record-hint">{vaultChain.name} · {vaultChain.explorerUrl ? (
+                <a className="chain-explorer-link" href={`${vaultChain.explorerUrl}/block/${blockNumber}`} target="_blank" rel="noopener noreferrer"
+                  aria-label={`View block ${blockNumber} on Fuji Explorer`}>
+                  Block {blockNumber} <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              ) : `Block ${blockNumber}`}</p>
+              <button type="button" className="button record-button" onClick={refresh}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
+            </div>
           </div>
         </section>
         <PassportQr url={url} id={id} />
@@ -87,7 +94,9 @@ function PassportQr({ url, id }: { url: string; id: string }) {
   return (
     <aside className="record-panel verification-share" aria-label="Share this passport">
       <h3>Share this passport</h3>
-      <QRCodeCanvas value={url} size={168} level="M" marginSize={4} role="img" aria-label={`QR code for passport #${id}`} />
+      <div className="verification-qr-frame">
+        <QRCodeCanvas value={url} size={168} fgColor="#10281c" level="M" marginSize={4} role="img" aria-label={`QR code for passport #${id}`} />
+      </div>
       <code>{url}</code>
       <button type="button" className="button record-button" onClick={() => void copy()}>Copy verification link</button>
       {copyStatus && <p role="status" className="record-hint">{copyStatus}</p>}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { FormEvent } from "react";
 import { DocumentReview } from "@/components/document-review";
+import { LoadingStatus } from "@/components/loading-status";
 import { CoverageBadges, PassportFacts, PassportHistories } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { getContracts, vaultChain } from "@/lib/blockchain";
@@ -53,7 +54,7 @@ export function OwnerDashboard() {
       wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}>
       {!activityHasPassport && <WorkspaceTransaction activity={activity} />}
       {!address && <p className="record-panel record-hint">Connect your buyer wallet on {vaultChain.name} to view its passports.</p>}
-      {loading && !data && <p className="record-panel record-hint" role="status">Reading owned passports…</p>}
+      {loading && !data && <LoadingStatus className="record-panel record-hint">Reading owned passports…</LoadingStatus>}
       {data?.records.length === 0 && <p className="record-panel record-hint">This wallet holds no device passports.</p>}
       <div className="workspace-stack" key={address}>
         {data?.records.map((record) => {

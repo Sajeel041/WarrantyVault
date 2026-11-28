@@ -4,6 +4,7 @@ import { sha256, toUtf8Bytes } from "ethers";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { DocumentReview } from "@/components/document-review";
+import { LoadingStatus } from "@/components/loading-status";
 import { CoverageBadges, PassportFacts, PassportHistories, RecordBadge } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { decisionRestriction, readArbiterDashboard, repairRestriction, type ArbiterRecord } from "@/lib/arbiter";
@@ -59,7 +60,7 @@ export function ArbiterDashboard() {
       walletLabel="Arbiter wallet" wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}
       badge={data ? <RecordBadge tone={data.approved ? "positive" : "neutral"}>{data.approved ? "Approved arbiter" : "New assignments disabled"}</RecordBadge> : undefined}>
       {!address && <p className="record-panel record-hint">Connect your arbiter wallet on {vaultChain.name} to see its assignments.</p>}
-      {loading && !data && <p className="record-panel record-hint" role="status">Reading assigned passports…</p>}
+      {loading && !data && <LoadingStatus className="record-panel record-hint">Reading assigned passports…</LoadingStatus>}
       {data && (records.length === 0 ? <p className="record-panel record-hint">This wallet has no assigned passports.</p> : (
         <div className="record-panel workspace-summary" aria-label="Arbiter assignments">
           <strong>{records.filter(({ pending }) => pending !== null).length} pending claims</strong>

@@ -7,7 +7,6 @@ export function SiteFooter() {
       <div className="frame footer-inner">
         <div className="footer-brand">
           <Brand />
-          <p>Don&apos;t trust promises. Verify protection.</p>
         </div>
         <nav aria-label="Footer navigation">
           <Link href="/verify">Verify a passport</Link>

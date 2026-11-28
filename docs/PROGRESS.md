@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–16 and 18–21 are complete. MockUSDC and WarrantyVault are deployed and source-verified on Avalanche Fuji, and the live warranty lifecycle passed. Chunk 22 is awaiting approval.
+Chunks 0–16 and 18–22 are complete. MockUSDC and WarrantyVault are deployed and source-verified on Avalanche Fuji. The polished frontend and presentation materials are ready for the testnet demo.
 
 ## Completed work
 
@@ -32,6 +32,7 @@ Chunks 0–16 and 18–21 are complete. MockUSDC and WarrantyVault are deployed 
 - Prepared the Fuji network, dedicated test wallets, read-only preflight, deployment scripts, and frontend network selection.
 - Deployed the diagnosis-enabled vault and MockUSDC to Fuji, verified both contract sources in the explorer, and seeded the demo roles.
 - Verified one complete Fuji warranty through the frontend with six transactions and no admin gas spend. Connected Fuji receipts and public passport block numbers to Avalanche Builder Hub.
+- Redesigned the landing page and public passport, polished dashboard and wallet states, and prepared the project README, demo walkthrough, and submission copy.
 
 ## Installed toolchain
 
@@ -385,18 +386,20 @@ The Fuji browser run used `43113`, the verified deployed bytecode, and the alrea
 
 The six receipts total `1,366,381` gas and `0.00000000021862096` Test AVAX. The admin balance was unchanged at `0.349799906495649075` Test AVAX, above the requested `0.25` minimum. Each public explorer link returned HTTP 200. A browser locator initially selected a receipt link from a closed dialog. The run resumed from the confirmed registration and verified the visible links for activation, claim filing, approval, and resale. The wallet-free lookup displayed its read-block link. The isolated local browser regression also passed, including warranty expiry and the above-reserve approval case.
 
+## Chunk 22 UI polish and submission preparation
+
+- The landing page leads with passport lookup and links to the real Fuji demo passport. The public record gives the remaining reserve, diagnosis, payout, and explorer references a clear place in the layout. The dashboard headers, mobile forms, wallet prompts, and empty and loading states use a shared design.
+- The browser keeps a submitted transaction hash if confirmation cannot be retrieved, so the user can check the transaction before retrying. The app distinguishes a rejected wallet action, insufficient gas, and an RPC connection problem.
+- A production build and TypeScript check passed. Chrome verified landing, public lookup, and all four role dashboards at 320, 390, 768, and 1440 pixels against live Fuji state with read-only wallets. The 69 Hardhat tests and the isolated local browser regression also passed, including payout capping, claim evidence access, resale, and expiry.
+- Chunk 22 used read-only Fuji calls and spent zero Test AVAX. The admin still held `0.349799906495649075` Test AVAX and Passport #1 still held `8` mUSDC. The credential scan found no matching secrets in tracked changes or reachable Git history, and environment files, private SQLite data, and the IMEI key stayed outside Git.
+- The walkthrough uses the existing verified Fuji receipts. It includes a local replay for showing the human arbiter making a decision. [Setup and security](../README.md) · [Demo walkthrough](DEMO.md) · [Project description and business model](SUBMISSION.md)
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
 - The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry. Expiry was exercised locally with the test clock.
 - The dashboards and public verification default to Hardhat Local. Select `fuji` at frontend build time to use the deployed testnet bundle. A QR code opens the app origin that generated it, so that origin must be reachable from the scanning device.
 
-## Pending chunks
+## Demo entry
 
-| Chunks | Scope |
-| --- | --- |
-| 22 | UI polish and hackathon submission documentation. |
-
-## Next required action
-
-Approve Chunk 22 to prepare the final presentation and submission materials.
+The judging walkthrough starts with a wallet-free lookup of Passport #1. [Local Fuji preview](http://127.0.0.1:3002/) · [Demo walkthrough](DEMO.md)

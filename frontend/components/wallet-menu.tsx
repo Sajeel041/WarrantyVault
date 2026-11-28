@@ -1,8 +1,9 @@
 "use client";
 
 import { formatUnits } from "ethers";
-import { Network, Wallet, X } from "lucide-react";
+import { CircleAlert, CircleCheck, LoaderCircle, Network, Wallet, X } from "lucide-react";
 import { useRef } from "react";
+import { LoadingStatus } from "@/components/loading-status";
 import { getContracts, vaultChain } from "@/lib/blockchain";
 import type { TransactionState } from "@/lib/use-local-transaction";
 import { useWallet } from "@/components/wallet-provider";
@@ -16,15 +17,22 @@ export function TransactionNotice({ state }: { state: TransactionState }) {
     failed: "Transaction needs attention",
   };
   const hash = "hash" in state ? state.hash : undefined;
+  const waiting = state.phase === "signature" || state.phase === "pending";
+  const StatusIcon = state.phase === "failed" ? CircleAlert : state.phase === "confirmed" ? CircleCheck : LoaderCircle;
   return (
     <div className={`wallet-transaction${state.phase === "failed" ? " wallet-error" : ""}`}
       role={state.phase === "failed" ? "alert" : "status"}>
-      <strong>{labels[state.phase]}</strong>
+      <div className="transaction-status">
+        <StatusIcon size={18} className={waiting ? "status-spinner" : undefined} aria-hidden="true" />
+        <strong>{labels[state.phase]}</strong>
+      </div>
+      {state.phase === "signature" && <p className="transaction-context">Open your wallet to review the request.</p>}
+      {state.phase === "pending" && <p className="transaction-context">You can check progress in your wallet.</p>}
       {state.phase === "failed" && <p>{state.message}</p>}
       {state.phase === "confirmed" && <p>Block {state.blockNumber}</p>}
       {hash && <code className="wallet-hash">{hash}</code>}
-      {state.phase === "confirmed" && vaultChain.explorerUrl && (
-        <a className="chain-explorer-link" href={`${vaultChain.explorerUrl}/tx/${state.hash}`} target="_blank" rel="noopener noreferrer">
+      {!waiting && hash && vaultChain.explorerUrl && (
+        <a className="chain-explorer-link" href={`${vaultChain.explorerUrl}/tx/${hash}`} target="_blank" rel="noopener noreferrer">
           View on Fuji Explorer
         </a>
       )}
@@ -61,9 +69,9 @@ export function WalletMenu() {
         <section className="wallet-card" aria-label="WarrantyVault network">
           <div className="wallet-card-heading">
             <span><Network size={17} aria-hidden="true" /> {vaultChain.name} · {vaultChain.id.toString()}</span>
-            <button className="wallet-refresh" type="button" onClick={wallet.refresh}>Refresh</button>
+            <button className="wallet-refresh" type="button" onClick={wallet.refresh} disabled={wallet.chain.status === "loading"}>Refresh</button>
           </div>
-          {wallet.chain.status === "loading" && <p role="status">Reading {vaultChain.name}…</p>}
+          {wallet.chain.status === "loading" && <LoadingStatus>Reading balances and reserves…</LoadingStatus>}
           {wallet.chain.status === "error" && <p role="alert">{wallet.chain.message}</p>}
           {wallet.chain.status === "ready" && (
             <dl className="wallet-readings">
