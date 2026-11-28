@@ -1,23 +1,38 @@
 # WarrantyVault
 
-WarrantyVault gives used and refurbished electronics a transferable device passport with a funded repair reserve. Buyers can independently verify the reserve, warranty dates, current passport holder, and claim history. A seller funds coverage before sale, and assigned human arbiters review claims against the recorded warranty terms.
+## Review the hosted site on Avalanche Fuji
 
-**Hackathon MVP on Avalanche Fuji C-Chain `43113`.** The verified demo registered a `20 mUSDC` reserve, paid a `12 mUSDC` repair claim, and transferred the passport with `8 mUSDC` of coverage and its original expiry. [Demonstration guide](docs/DEMO.md)
+Open [WarrantyVault on Vercel](https://warrantyvault-iota.vercel.app/). Choose **View Passport #1** or enter `1` in the passport lookup. Check the owner, warranty dates, reserve, and approved claim. Public verification works without a wallet. [Open Passport #1 directly](https://warrantyvault-iota.vercel.app/verify?passport=1)
 
-## How it works
+### Connect MetaMask
 
-1. An approved seller registers a device, funds its reserve, and pays a separate issuance fee. The contract mints an ERC-721 passport.
-2. The seller activates coverage when delivering the passport to the first buyer. Anyone can verify the passport by ID or QR code without signing in.
-3. The current owner files a claim with a fault category, description, and private evidence. An assigned human arbiter reviews the warranty terms and may approve an eligible repair cost or reject the claim.
-4. An approved claim pays the claimant the lower of the eligible repair cost and the remaining reserve. The passport can transfer once the claim is resolved. Its original expiry, history, and remaining reserve travel with it.
+1. Open the hosted site in a browser with MetaMask. Select **Connect wallet**, authorize an account you control, and choose **Switch to Avalanche Fuji** if prompted.
+2. If you need to add the network manually, use **Avalanche Fuji C-Chain**, chain ID `43113`, currency `AVAX`, and RPC `https://api.avax-test.network/ext/bc/C/rpc`. [Official Fuji network settings](https://build.avax.network/docs/primary-network)
+3. Get **C-Chain Test AVAX** for each account that will send transactions. The seller can use **Mint 1,000 mUSDC** in the site's wallet menu to fund warranties and pay the registration fee. [Avalanche testnet faucet](https://build.avax.network/console/primary-network/faucet)
 
-| App route | What to open |
-| --- | --- |
-| `/verify` | Public warranty status, reserve, ownership, and history |
-| `/seller` | Fund and activate warranties |
-| `/owner` | File claims and transfer a passport |
-| `/arbiter` | Review evidence and decide assigned claims |
-| `/admin` | Manage approved sellers, arbiters, and the issuance fee |
+### Wallet roles
+
+These public addresses identify the accounts used in the recorded Fuji transactions. To perform an action, select a wallet you control that has the required role.
+
+| Role | Recorded Fuji address | Dashboard |
+| --- | --- | --- |
+| Admin | `0x2B5ECFf9Ed752385691eF0D223683513A541728d` | [Admin](https://warrantyvault-iota.vercel.app/admin) |
+| Seller | `0x288498370006B2391eA7E9f0a814D3E959F5EcaC` | [Seller](https://warrantyvault-iota.vercel.app/seller) |
+| First buyer | `0xB7192F18C2E1f113F197024B8Ef228DD7BC4A2Dc` | [Owner](https://warrantyvault-iota.vercel.app/owner) |
+| Primary arbiter | `0x9411F8E6D195cF031ecf66082D3c83e5933AFf52` | [Arbiter](https://warrantyvault-iota.vercel.app/arbiter) |
+| Fallback arbiter | `0x89B0b71D4A4AF229F83f01491977F8cB41B31C99` | [Arbiter](https://warrantyvault-iota.vercel.app/arbiter) |
+| Second buyer | `0x2Ff5210ae0dC096FF83AC88716e16c9f81d2f17b` | [Owner](https://warrantyvault-iota.vercel.app/owner) |
+
+### Test registration and claims
+
+The hosted site is ready for public verification. New registrations, claim submissions, and private evidence review require durable hosted evidence storage and shared wallet sign-in. Use [Hardhat Local](#run-on-hardhat-local) for an independent end-to-end test while the hosted evidence service is pending.
+
+1. **Admin.** Ask the contract owner to approve your seller and two distinct arbiter addresses in **Seller approvals** and **Arbiter approvals**. The buyer can use any wallet they control and receives ownership at activation.
+2. **Seller.** Open **Register a device**, use **Generate demo**, and provide a model, condition, fictional inspection file, and warranty terms. Enter a reserve and duration, select the two approved arbiters, and confirm registration. With the same seller account, enter the buyer's public address on the funded passport and click **Start warranty**.
+3. **Buyer.** Switch to the buyer account, open the Owner dashboard, and find the new passport. Select a fault category, describe the fault, attach fictional evidence, and click **Submit claim**.
+4. **Primary arbiter.** Switch to the assigned arbiter account. Select **Review claim details**, enter the eligible repair cost and decision notes, and click **Approve claim**. Look up the new passport ID to verify the payout and remaining reserve.
+
+Stay on Fuji when you switch accounts. Check the connected address shown in WarrantyVault after each switch. [MetaMask account switching](https://support.metamask.io/managing-my-wallet/accounts-and-addresses/switching-accounts-in-metamask/)
 
 ## Fuji deployment
 
@@ -39,7 +54,7 @@ npm.cmd ci --prefix blockchain
 npm.cmd ci --prefix frontend
 ```
 
-### View the existing Fuji demo
+### Run locally against Fuji
 
 From the repo root, start the frontend in Fuji mode. This uses the already deployed contracts.
 
@@ -85,14 +100,8 @@ npm.cmd --prefix frontend run build
 npm.cmd --prefix frontend run test:e2e
 ```
 
-The contract suite has **69 tests**. The isolated browser suite exercises registration, claims, capped payouts, resale, and expiry refunds. A separate Fuji run recorded six successful transactions through the frontend and verified the new owner and remaining reserve. [Test results and transaction receipts](docs/PROGRESS.md#chunk-21-fuji-end-to-end-verification)
+The contract suite has **69 tests**. The isolated browser suite exercises registration, claims, capped payouts, resale, and expiry refunds. [Test results](docs/PROGRESS.md#chunk-21-fuji-end-to-end-verification)
 
 Seller and arbiter permissions are enforced by the contract. A pending claim blocks transfers and reserve withdrawals. Private documents and raw device identifiers stay off-chain. The app checks wallet ownership and assignment before serving evidence, and verifies the stored documents against their on-chain hashes. [Architecture and security decisions](docs/ARCHITECTURE.md)
 
 The current build is a testnet prototype that uses mock assets and human arbiters. Physical inspection depends on the seller and arbiter. A claim awaiting both arbiters' attention can keep the reserve locked past expiry. Private evidence uses files and SQLite on the app host. Keep that directory on persistent private storage, and commit the example environment files only. A serverless evidence deployment would require durable file and claim storage and shared wallet sign-in state.
-
-## Submission materials
-
-- [Demo walkthrough and receipt links](docs/DEMO.md)
-- [Project description, pitch, and business model](docs/SUBMISSION.md)
-- [Architecture, configuration, and limitations](docs/ARCHITECTURE.md)

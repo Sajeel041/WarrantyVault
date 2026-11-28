@@ -2,7 +2,7 @@
 
 ## Before presenting
 
-- Start the app in Fuji mode on port `3002` if the preview is down. [README setup instructions](../README.md#view-the-existing-fuji-demo)
+- Start the app in Fuji mode on port `3002` if the preview is down. [README setup instructions](../README.md#run-locally-against-fuji)
 - On the presentation computer, confirm Passport #1 shows Avalanche Fuji, the existing owner, an approved claim, and `8 mUSDC` remaining. [Open Passport #1](http://127.0.0.1:3002/verify?passport=1)
 - Keep the explorer receipts below ready. They show six successful Fuji transactions from the completed demo. Viewing the existing passport and receipts needs no wallet, Test AVAX, or new transactions.
 - For an interactive replay, use Hardhat Local and fictional documents. The browser test can also replay the flow on its own isolated chain. [Local setup](../README.md#run-on-hardhat-local) · [Browser test](../frontend/test/local-e2e.test.cjs)
