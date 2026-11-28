@@ -3,7 +3,7 @@
 import { formatUnits } from "ethers";
 import { Network, Wallet, X } from "lucide-react";
 import { useRef } from "react";
-import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { getContracts, vaultChain } from "@/lib/blockchain";
 import type { TransactionState } from "@/lib/use-local-transaction";
 import { useWallet } from "@/components/wallet-provider";
 
@@ -31,7 +31,7 @@ export function WalletMenu() {
   const dialog = useRef<HTMLDialogElement>(null);
   const wallet = useWallet();
   const { address, chainId } = wallet.session;
-  const connectedLocally = Boolean(address && chainId === localChain.id);
+  const onRequiredNetwork = Boolean(address && chainId === vaultChain.id);
   const shortAddress = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : null;
   const formattedBalance = wallet.chain.status === "ready" && wallet.balance !== null
     ? `${formatUnits(wallet.balance, wallet.chain.data.decimals)} ${wallet.chain.data.symbol}`
@@ -53,12 +53,12 @@ export function WalletMenu() {
           </form>
         </div>
         <h2 id="wallet-title">{address ? "Your wallet" : "Connect wallet"}</h2>
-        <section className="wallet-card" aria-label="Local chain">
+        <section className="wallet-card" aria-label="WarrantyVault network">
           <div className="wallet-card-heading">
-            <span><Network size={17} aria-hidden="true" /> {localChain.name} · {localChain.id.toString()}</span>
+            <span><Network size={17} aria-hidden="true" /> {vaultChain.name} · {vaultChain.id.toString()}</span>
             <button className="wallet-refresh" type="button" onClick={wallet.refresh}>Refresh</button>
           </div>
-          {wallet.chain.status === "loading" && <p role="status">Reading the local chain…</p>}
+          {wallet.chain.status === "loading" && <p role="status">Reading {vaultChain.name}…</p>}
           {wallet.chain.status === "error" && <p role="alert">{wallet.chain.message}</p>}
           {wallet.chain.status === "ready" && (
             <dl className="wallet-readings">
@@ -71,19 +71,19 @@ export function WalletMenu() {
           <section className="wallet-card" aria-label="Connected account">
             <dl className="wallet-readings">
               <div className="wallet-address-row"><dt>Connected address</dt><dd><code className="wallet-hash">{address}</code></dd></div>
-              <div><dt>Wallet network</dt><dd>{connectedLocally ? localChain.name : `Chain ${chainId?.toString() ?? "unknown"}`}</dd></div>
+              <div><dt>Wallet network</dt><dd>{onRequiredNetwork ? vaultChain.name : `Chain ${chainId?.toString() ?? "unknown"}`}</dd></div>
               <div><dt>MockUSDC balance</dt><dd aria-live="polite">{formattedBalance}</dd></div>
             </dl>
-            {connectedLocally ? (
+            {onRequiredNetwork ? (
               <button className="button button-solid wallet-action" type="button"
                 disabled={wallet.chain.status !== "ready" || wallet.transactionBusy}
-                onClick={() => void wallet.runTransaction((signer) => getLocalContracts(signer).token.faucet())}>
+                onClick={() => void wallet.runTransaction((signer) => getContracts(signer).token.faucet())}>
                 Mint 1,000 mUSDC
               </button>
             ) : (
               <button className="button button-solid wallet-action" type="button" disabled={wallet.walletBusy}
                 onClick={() => void wallet.updateWallet("switch")}>
-                {wallet.walletBusy ? "Check your wallet…" : "Switch to Hardhat Local"}
+                {wallet.walletBusy ? "Check your wallet…" : `Switch to ${vaultChain.name}`}
               </button>
             )}
           </section>

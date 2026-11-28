@@ -3,14 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { JsonRpcSigner } from "ethers";
 import {
-  localChain, readLocalContracts, readWalletSession, switchWalletToLocal, walletErrorMessage, withLocalSigner,
+  vaultChain, readContractOverview, readWalletSession, switchWalletNetwork, walletErrorMessage, withWalletSigner,
   type InjectedWallet, type WalletSession,
 } from "@/lib/blockchain";
 import { useLocalTransaction, type TransactionState } from "@/lib/use-local-transaction";
 
 type ChainRead =
   | { status: "loading" }
-  | { status: "ready"; data: Awaited<ReturnType<typeof readLocalContracts>> }
+  | { status: "ready"; data: Awaited<ReturnType<typeof readContractOverview>> }
   | { status: "error"; message: string };
 
 export type WalletWrite = (signer: JsonRpcSigner) => Promise<{ hash: string }>;
@@ -43,7 +43,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [chain, setChain] = useState<ChainRead>({ status: "loading" });
   const [readRevision, setReadRevision] = useState(0);
   const transaction = useLocalTransaction();
-  const readAddress = session.chainId === localChain.id ? session.address : null;
+  const readAddress = session.chainId === vaultChain.id ? session.address : null;
 
   const syncWallet = useCallback(async (wallet: InjectedWallet) => {
     const revision = ++walletRevision.current;
@@ -89,10 +89,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let current = true;
     setChain({ status: "loading" });
-    void readLocalContracts(readAddress).then((data) => {
+    void readContractOverview(readAddress).then((data) => {
       if (current) setChain({ status: "ready", data });
     }, (error: unknown) => {
-      if (current) setChain({ status: "error", message: walletErrorMessage(error, "Could not reach the local Hardhat node.") });
+      if (current) setChain({ status: "error", message: walletErrorMessage(error, `Could not reach ${vaultChain.name}.`) });
     });
     return () => { current = false; };
   }, [readAddress, readRevision]);
@@ -109,7 +109,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setWalletError(null);
     try {
       if (action === "connect") await wallet.request({ method: "eth_requestAccounts" });
-      else await switchWalletToLocal(wallet);
+      else await switchWalletNetwork(wallet);
       await syncWallet(wallet);
     } catch (error) {
       setWalletError(walletErrorMessage(error, "Could not complete the wallet request."));
@@ -124,7 +124,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const { address } = session;
     const confirmed = await transaction.run(() => {
       if (!wallet || !address) throw new Error("Connect a wallet before submitting a transaction.");
-      return withLocalSigner(wallet, address, write);
+      return withWalletSigner(wallet, address, write);
     }, onState);
     if (confirmed) refresh();
     return confirmed;

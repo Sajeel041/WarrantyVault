@@ -86,6 +86,7 @@ async function buildFixtureApp(scratch, rpcUrl, services, codeHashes) {
     ...["app", "components", "lib", "public", "next.config.ts", "postcss.config.mjs", "package.json", "tsconfig.json"]
       .map((entry) => cp(join(frontend, entry), join(appDir, entry), { recursive: true })),
     symlink(join(frontend, "node_modules"), join(appDir, "node_modules"), process.platform === "win32" ? "junction" : "dir"),
+    cp(join(frontend, "contracts", "43113.json"), join(appDir, "contracts", "43113.json")),
     writeFile(join(appDir, "contracts", "31337.json"), JSON.stringify({
       ...deployment, rpcUrl,
       contracts: {
@@ -95,7 +96,7 @@ async function buildFixtureApp(scratch, rpcUrl, services, codeHashes) {
     })),
   ]);
   const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "build", "--webpack"], {
-    cwd: appDir, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" }, windowsHide: true,
+    cwd: appDir, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_WARRANTYVAULT_NETWORK: "localhost" }, windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
   services.push(child);
@@ -152,7 +153,7 @@ async function startLocalFixture(t) {
   await startService(services, "WarrantyVault", appDir,
     [require.resolve("next/dist/bin/next"), "start", "--hostname", host, "--port", String(appPort)],
     async () => (await fetch(`${app}/verify`, { signal: AbortSignal.timeout(500) })).ok,
-    { WARRANTYVAULT_RPC_URL: testRpc, WARRANTYVAULT_DATA_DIR: evidenceDir, NEXT_TELEMETRY_DISABLED: "1" });
+    { WARRANTYVAULT_RPC_URL: testRpc, WARRANTYVAULT_DATA_DIR: evidenceDir, NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_WARRANTYVAULT_NETWORK: "localhost" });
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const pageErrors = [];
 

@@ -4,7 +4,7 @@ import { Info, RefreshCw } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { CoverageBadges, PassportFacts, PassportHistories } from "@/components/passport-record";
-import { localChain, walletErrorMessage } from "@/lib/blockchain";
+import { vaultChain, walletErrorMessage } from "@/lib/blockchain";
 import { readPublicPassport } from "@/lib/passport";
 
 type LookupState =
@@ -21,7 +21,7 @@ export function PublicPassport({ id }: { id: string }) {
     void readPublicPassport(BigInt(id)).then((record) => {
       if (current) setLookup({ status: "ready", record });
     }, (error: unknown) => {
-      if (current) setLookup({ status: "error", message: walletErrorMessage(error, "Could not read WarrantyVault from Hardhat Local. Check the local node and try again.") });
+      if (current) setLookup({ status: "error", message: walletErrorMessage(error, `Could not read WarrantyVault from ${vaultChain.name}. Try again.`) });
     });
     return () => { current = false; };
   }, [id, revision]);
@@ -38,7 +38,7 @@ export function PublicPassport({ id }: { id: string }) {
       <button type="button" className="button record-button" onClick={refresh}>Retry lookup</button>
     </section>
   );
-  if (!lookup.record) return <p className="record-panel" role="status">Passport #{id} was not found on {localChain.name}. Check the ID supplied by the seller.</p>;
+  if (!lookup.record) return <p className="record-panel" role="status">Passport #{id} was not found on {vaultChain.name}. Check the ID supplied by the seller.</p>;
 
   const { passport, claims, history, blockNumber } = lookup.record;
   const url = new URL(`/verify?passport=${id}`, window.location.origin).href;
@@ -52,7 +52,7 @@ export function PublicPassport({ id }: { id: string }) {
           </div>
           <PassportFacts passport={passport} />
           <div className="record-meta">
-            <p className="record-hint">{localChain.name} · Block {blockNumber}</p>
+            <p className="record-hint">{vaultChain.name} · Block {blockNumber}</p>
             <button type="button" className="button record-button" onClick={refresh}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
           </div>
         </section>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useWallet, type WalletWrite } from "@/components/wallet-provider";
-import { localChain, walletErrorMessage } from "@/lib/blockchain";
+import { vaultChain, walletErrorMessage } from "@/lib/blockchain";
 import type { TransactionState } from "@/lib/use-local-transaction";
 import { sendVaultTransaction } from "@/lib/vault-transaction";
 
@@ -12,7 +12,7 @@ export type WorkspaceActivity = { address: string; title: string; target?: strin
 
 export function useWalletWorkspace<T>(read: (address: string) => Promise<T>) {
   const wallet = useWallet();
-  const address = wallet.session.chainId === localChain.id ? wallet.session.address : null;
+  const address = wallet.session.chainId === vaultChain.id ? wallet.session.address : null;
   const [snapshot, setSnapshot] = useState<WorkspaceRead<T> | null>(null);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState<WorkspaceActivity | null>(null);
@@ -34,7 +34,7 @@ export function useWalletWorkspace<T>(read: (address: string) => Promise<T>) {
     void read(account).then((data) => {
       if (active) setSnapshot({ address: account, key, data });
     }, (error: unknown) => {
-      if (active) setSnapshot({ address: account, key, error: walletErrorMessage(error, "Could not read this workspace from Hardhat Local.") });
+      if (active) setSnapshot({ address: account, key, error: walletErrorMessage(error, `Could not read this workspace from ${vaultChain.name}.`) });
     });
     return () => { active = false; };
   }, [address, key, read]);

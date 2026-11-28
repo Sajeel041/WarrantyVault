@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { RecordBadge } from "@/components/passport-record";
 import { TransactionNotice } from "@/components/wallet-menu";
 import type { useWallet } from "@/components/wallet-provider";
-import { localChain } from "@/lib/blockchain";
+import { deploymentError, vaultChain } from "@/lib/blockchain";
 import { formatMockUsdc } from "@/lib/passport";
 import type { WorkspaceActivity } from "@/lib/use-wallet-workspace";
 
@@ -26,6 +26,7 @@ type WalletWorkspaceProps = {
 
 export function WalletWorkspace({ title, description, walletLabel, accountLabel = walletLabel, wallet, address, loadError, loading, busy, onRefresh, badge, children }: WalletWorkspaceProps) {
   const account = wallet.session.address;
+  const error = deploymentError ?? wallet.walletError ?? loadError;
   return (
     <main id="main-content" className="frame wallet-workspace flex-1">
       <div className="workspace-heading">
@@ -40,9 +41,9 @@ export function WalletWorkspace({ title, description, walletLabel, accountLabel 
           <div><p className="record-caption">{accountLabel}</p><p>{account ?? "Connect a browser wallet"}</p></div>
         </div>
         <div><p className="record-caption">MockUSDC balance</p><strong>{wallet.balance === null ? "—" : formatMockUsdc(wallet.balance)}</strong></div>
-        <div><p className="record-caption">Required network</p><strong>{localChain.name} · {localChain.id.toString()}</strong></div>
+        <div><p className="record-caption">Required network</p><strong>{vaultChain.name} · {vaultChain.id.toString()}</strong></div>
         {badge ?? <RecordBadge tone={address ? "positive" : "neutral"}>
-          {address ? "Wallet connected" : account ? "Switch to Hardhat Local" : "Wallet disconnected"}
+          {address ? "Wallet connected" : account ? `Switch to ${vaultChain.name}` : "Wallet disconnected"}
         </RecordBadge>}
         {!account && <button type="button" className="button button-solid" disabled={!wallet.available || wallet.walletBusy}
           onClick={() => void wallet.updateWallet("connect")}>Connect {walletLabel.toLowerCase()}</button>}
@@ -50,7 +51,7 @@ export function WalletWorkspace({ title, description, walletLabel, accountLabel 
           onClick={() => void wallet.updateWallet("switch")}>Switch network</button>}
       </section>
       {wallet.available === false && <p className="record-hint">Open WarrantyVault in a browser with MetaMask or another compatible wallet to sign transactions.</p>}
-      {(wallet.walletError || loadError) && <p className="workspace-alert" role="alert">{wallet.walletError ?? loadError}</p>}
+      {error && <p className="workspace-alert" role="alert">{error}</p>}
       {children}
     </main>
   );

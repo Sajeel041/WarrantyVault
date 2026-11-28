@@ -15,7 +15,7 @@ export async function evidenceResponse(handle: () => Promise<Response>) {
     return await handle();
   } catch (error) {
     if (error instanceof EvidenceError) return evidenceJson({ error: error.message }, error.status);
-    return evidenceJson({ error: "Private evidence is temporarily unavailable. Check the local app and Hardhat node." }, 503);
+    return evidenceJson({ error: "Private evidence is temporarily unavailable. Try again." }, 503);
   }
 }
 

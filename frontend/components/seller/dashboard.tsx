@@ -4,11 +4,11 @@ import { CircleCheck, Coins, RefreshCw, Wallet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useWallet, type WalletWrite } from "@/components/wallet-provider";
 import { TransactionNotice } from "@/components/wallet-menu";
-import { getLocalContracts, localChain, walletErrorMessage } from "@/lib/blockchain";
+import { deploymentError, getContracts, vaultChain, walletErrorMessage } from "@/lib/blockchain";
 import { storeRegistrationEvidence } from "@/lib/evidence-client";
 import { formatMockUsdc } from "@/lib/passport";
 import { readSellerDashboard, type SellerDashboardData } from "@/lib/seller";
-import { checkRegistration, prepareRegistration, vaultAddress } from "@/lib/seller-registration";
+import { checkRegistration, prepareRegistration } from "@/lib/seller-registration";
 import { parseWalletAddress } from "@/lib/vault-inputs";
 import { sendVaultTransaction } from "@/lib/vault-transaction";
 import type { TransactionState } from "@/lib/use-local-transaction";
@@ -22,7 +22,7 @@ type SubmitSellerWrite = (title: string, send: WalletWrite) => Promise<boolean>;
 export function SellerDashboard() {
   const wallet = useWallet();
   const { address, chainId } = wallet.session;
-  const localAddress = chainId === localChain.id ? address : null;
+  const localAddress = chainId === vaultChain.id ? address : null;
   const [read, setRead] = useState<SellerRead | null>(null);
   const [revision, setRevision] = useState(0);
   const [activity, setActivity] = useState<SellerActivity | null>(null);
@@ -45,7 +45,7 @@ export function SellerDashboard() {
     void readSellerDashboard(address).then((data) => {
       if (current) setRead({ address, key: readKey, data });
     }, (error: unknown) => {
-      if (current) setRead({ address, key: readKey, error: walletErrorMessage(error, "Could not read the seller dashboard from Hardhat Local.") });
+      if (current) setRead({ address, key: readKey, error: walletErrorMessage(error, `Could not read the seller dashboard from ${vaultChain.name}.`) });
     });
     return () => { current = false; };
   }, [localAddress, readKey]);
@@ -76,15 +76,15 @@ export function SellerDashboard() {
     const seller = localAddress;
     return perform("Preparing registration", async (submit) => {
       const { registration, inspection, terms } = await prepareRegistration(form, seller, data.fee);
-      const { cost, allowance } = await checkRegistration(seller, registration);
+      const { cost, allowance, vaultAddress } = await checkRegistration(seller, registration);
       await storeRegistrationEvidence(seller, inspection, terms, registration);
       if (allowance < cost) {
         const approved = await submit("Approve reserve and fee", (signer) => sendVaultTransaction(() =>
-          getLocalContracts(signer).token.approve(vaultAddress, cost, { chainId: localChain.id })));
+          getContracts(signer).token.approve(vaultAddress, cost, { chainId: vaultChain.id })));
         if (!approved) return false;
       }
       return submit("Register device", (signer) => sendVaultTransaction(() =>
-        getLocalContracts(signer).vault.registerDevice(registration, { chainId: localChain.id })));
+        getContracts(signer).vault.registerDevice(registration, { chainId: vaultChain.id })));
     });
   }
 
@@ -95,8 +95,8 @@ export function SellerDashboard() {
       const buyer = passport.kind === "activate" ? parseWalletAddress(passport.buyer, "buyer") : null;
       if (buyer && buyer === localAddress) throw new Error("Enter a buyer address different from the seller wallet.");
       return submit(actionTitle, (signer) => sendVaultTransaction(() => {
-        const { vault } = getLocalContracts(signer);
-        const overrides = { chainId: localChain.id };
+        const { vault } = getContracts(signer);
+        const overrides = { chainId: vaultChain.id };
         if (passport.kind === "activate") return vault.startWarranty(passport.id, buyer, overrides);
         if (passport.kind === "cancel") return vault.cancelRegistration(passport.id, overrides);
         return vault.withdrawReserve(passport.id, overrides);
@@ -106,7 +106,8 @@ export function SellerDashboard() {
 
   const status = data ? (data.approved ? "Approved seller" : "Seller approval required")
     : localAddress ? (loading ? "Reading seller status…" : "Seller status unavailable")
-    : address ? "Switch to Hardhat Local" : "Wallet disconnected";
+    : address ? `Switch to ${vaultChain.name}` : "Wallet disconnected";
+  const error = deploymentError ?? wallet.walletError ?? (snapshot && "error" in snapshot ? snapshot.error : null);
   const stats = data?.stats;
   const notice = sellerActivity && (
     <section className="seller-activity" aria-label="Seller transaction status">
@@ -133,7 +134,7 @@ export function SellerDashboard() {
         </div>
         <div className="seller-account-meta"><p className="seller-caption">MockUSDC balance</p>
           <strong>{data ? formatMockUsdc(data.balance) : "—"}</strong></div>
-        <div className="seller-account-meta"><p className="seller-caption">Required network</p><strong>{localChain.name} · {localChain.id.toString()}</strong></div>
+        <div className="seller-account-meta"><p className="seller-caption">Required network</p><strong>{vaultChain.name} · {vaultChain.id.toString()}</strong></div>
         <span className={`seller-badge${data?.approved ? " seller-badge-positive" : ""}`}>
           {data?.approved && <CircleCheck size={15} aria-hidden="true" />}{status}
         </span>
@@ -143,8 +144,7 @@ export function SellerDashboard() {
           onClick={() => void wallet.updateWallet("switch")}>Switch network</button>}
       </section>
       {wallet.available === false && <p className="seller-hint seller-message">Open WarrantyVault in a browser with MetaMask or another compatible wallet to sign seller transactions.</p>}
-      {wallet.walletError && <p className="seller-error" role="alert">{wallet.walletError}</p>}
-      {snapshot && "error" in snapshot && <p className="seller-error" role="alert">{snapshot.error}</p>}
+      {error && <p className="seller-error" role="alert">{error}</p>}
 
       <dl className="seller-stats" aria-label="Seller statistics">
         <div><dt>Registered passports</dt><dd>{stats?.registeredCount.toString() ?? "—"}

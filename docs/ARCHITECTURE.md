@@ -20,14 +20,14 @@ The Next.js App Router serves the landing page, public passport verification, an
 | `frontend/app/globals.css` | Tailwind and shared colors, typography, buttons, and responsive layout styles. |
 | `frontend/components/` | Branding, navigation, wallet entry dialog, and the reusable passport form. |
 | `frontend/lib/` | Dashboard route names and descriptions used by both navigation and route pages. |
-| `frontend/contracts/` | Local contract addresses and ABIs from the deployment script. |
+| `frontend/contracts/` | Chain-specific contract addresses and ABIs from the deployment script. |
 | `frontend/public/images/` | Bundled landing page photography. |
 
 Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use the Node.js version range in `frontend/package.json` for built-in SQLite support. Use `npm.cmd run typecheck` to check TypeScript and `npm.cmd run build` to verify production output. Manrope and the hero image are served locally.
 
 ### Wallet and contract access
 
-`frontend/lib/blockchain.ts` imports the addresses and ABIs from `frontend/contracts/31337.json`. It also checks the deployed bytecode hashes when they are present in the bundle. Its `JsonRpcProvider` reads the fee, reserves, and balances from Hardhat Local. Its `BrowserProvider` connects to the injected wallet and checks both chain ID and the selected account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The reusable transaction hook tracks a submitted hash through confirmation using the local RPC, then refreshes balances after a successful receipt.
+`frontend/lib/blockchain.ts` selects a deployment bundle using the build-time `NEXT_PUBLIC_WARRANTYVAULT_NETWORK` setting. `localhost` is the default and selects `frontend/contracts/31337.json`. `fuji` selects `frontend/contracts/43113.json`. The Fuji placeholder has `contracts: null`, so the app displays an undeployed message and skips contract requests. The frontend uses the public RPC in the selected bundle and checks the chain ID and deployed bytecode hashes. `BrowserProvider` checks the wallet's chain and account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The transaction hook tracks confirmations through the selected chain and refreshes balances once the receipt succeeds.
 
 | Term | What it does here |
 | --- | --- |
@@ -84,7 +84,7 @@ Uploads accept PDF, PNG, JPEG, WebP, and UTF-8 text up to 5 MiB per file. Warran
 
 The server also validates the fault category and the 2,000-character description limit. Schema version 1 creates `claim_details` in `claim-details.sqlite` using `node:sqlite`. Each row is scoped to the chain, vault, passport, claimant, and evidence hash. The server uses those values, the category, description, and a random salt to derive a versioned SHA-256 commitment. A repeated upload with the same scope and details reuses its hash. An authorized read follows an existing on-chain claim and recomputes the commitment before returning the details. The contract validates that both commitments are present. The arbiter evaluates the underlying material.
 
-The default directory is `frontend/.warrantyvault-private/` when the app runs from `frontend/`. Git and production file tracing exclude it. `WARRANTYVAULT_DATA_DIR` can point to an absolute private directory outside the app's public and build directories. The server normally uses the Hardhat RPC in the deployment bundle. `WARRANTYVAULT_RPC_URL` can point the backend to the same deployment when its RPC address differs from the browser's.
+The default directory is `frontend/.warrantyvault-private/` when the app runs from `frontend/`. Git and production file tracing exclude it. `WARRANTYVAULT_DATA_DIR` can point to an absolute private directory outside the app's public and build directories. The server normally uses the RPC in the selected deployment bundle. `WARRANTYVAULT_RPC_URL` is a server-only override and must reach the selected chain and contract pair. Serving the evidence workflow from Vercel requires durable private file and claim storage and shared wallet sign-in state.
 
 Keep the private directory, its `claim-details.sqlite` database, and `imei.key` together when backing up or moving the app. The store relies on the operating system's filesystem permissions. Sessions run in one app process and expire on restart. Unlinked uploads and claim drafts can remain on disk if a transaction is abandoned. Earlier registrations that lack stored files can still be verified from a local copy. Consumers of the public lookup see only on-chain data.
 
@@ -113,11 +113,11 @@ The command exercises registration, wallet-free verification, activation, a 12 m
 | --- | --- | --- |
 | `hardhat` | `31337` | In-process chain used by default for local tests. It also powers the standalone Hardhat node. |
 | `localhost` | `31337` | HTTP connection to the running node at `http://127.0.0.1:8545`. Scripts and browser wallets share the node's state while it runs. |
-| `fuji` | `43113` | Avalanche Fuji C-Chain configuration for later testnet work. The environment template shows the default RPC URL. |
+| `fuji` | `43113` | Public Avalanche Fuji C-Chain. Transactions and addresses are publicly observable, persist on the network, and use Test AVAX for gas. |
 
 `blockchain/hardhat.config.js` pins Solidity to `0.8.24`, targets the Paris EVM instruction set, and enables the compiler optimizer with 200 runs. This keeps the build settings consistent across networks. The ethers plugin gives Hardhat scripts access to the configured network and its accounts.
 
-Hardhat reads `blockchain/.env` for an optional Fuji RPC URL override and a dedicated Fuji signing key. `blockchain/.env.example` documents both variables. Fuji signing is disabled when the key field is blank. Keep the generated Hardhat development accounts on the local chain.
+Hardhat reads `blockchain/.env` for the optional Fuji RPC URL override, seven distinct public role addresses, and a dedicated admin signing key. `blockchain/.env.example` documents the inputs. Fuji signing is disabled when the key field is blank. Keep the generated Hardhat development accounts on the local chain.
 
 Run `npm.cmd exec --offline -- hardhat node --hostname 127.0.0.1 --port 8545` from `blockchain/` to start the local node. JSON-RPC is the HTTP interface clients use to read the chain and submit transactions. The node holds state in memory, so restarting it resets deployments, accounts, and transactions to the initial state.
 
@@ -136,6 +136,26 @@ npm.cmd exec --offline -- hardhat run --no-compile scripts/seed.js --network loc
 `frontend/contracts/WarrantyVault.abi.json` is the diagnosis ABI without deployment coordinates. Regenerate it after compiling with `node scripts/export-vault-abi.js` from `blockchain/`. The current local demo bundle still points to the earlier vault. The app can read its existing claim history, and the new claim actions require a matching diagnosis-enabled deployment. The contract is immutable. Existing passports, claims, and funds stay with their original vault when a new pair is deployed.
 
 The first seven unlocked Hardhat accounts are the admin, seller, buyer, primary arbiter, fallback arbiter, second buyer, and treasury, in that order. `seed.js` checks their local test ETH balances, approves the seller and both arbiters, and uses the MockUSDC faucet when the seller's balance falls below the cost of one 20 mUSDC demo reserve plus the current fee. The buyer wallets use their local test ETH for gas. The treasury receives registration fees once devices are registered.
+
+### Prepare Avalanche Fuji
+
+| Wallet setting | Value |
+| --- | --- |
+| Network name | Avalanche Fuji C-Chain |
+| Chain ID | `43113` (`0xa869`) |
+| RPC URL | `https://api.avax-test.network/ext/bc/C/rpc` |
+| Currency symbol | `AVAX` |
+| Block explorer | `https://explorer-test.avax.network/c-chain` |
+
+Fuji uses Test AVAX to pay transaction fees. WarrantyVault uses its separate MockUSDC token (`mUSDC`) for registration fees, funded reserves, and claim payouts. Both currencies in this setup are for testing. [Avalanche network parameters](https://build.avax.network/docs/primary-network)
+
+From `blockchain/`, `npm.cmd run preflight:fuji` reads the live chain ID and gas balances using public addresses. A blank `FUJI_PRIVATE_KEY` supports this read-only check. The seven `*_ADDRESS` entries in `.env` identify the deployment admin, seller, two buyers, two arbiters, and treasury. The admin needs Test AVAX first. The seller, buyers, and arbiters need it when they send their own demo transactions.
+
+On Windows, `& .\scripts\fuji-wallets.ps1 -Action Prepare` creates or reuses the dedicated test wallets and writes their public addresses to a new `.env` when needed. Private keys are encrypted for the current Windows user and computer under `%LOCALAPPDATA%\WarrantyVault\fuji\wallets.json`. `-Action Verify` checks that each protected key derives its recorded address. For a local MetaMask import, use `-Action CopyKey -Role seller` or the corresponding role, then paste directly into MetaMask. Keep the wallet store and keys out of Git and chat.
+
+Sign in to Builder Hub, connect the dedicated test wallet, and claim Test AVAX for the Fuji C-Chain. The preflight shows whether it arrived. [Official Fuji faucet](https://build.avax.network/console/primary-network/faucet) · [Builder Hub wallet and faucet guide](https://build.avax.network/academy/avalanche-l1/avalanche-fundamentals/03-multi-chain-architecture-intro/06-setup-core)
+
+The approved deployment step uses the existing `deploy.js` and `seed.js` commands with `--network fuji`. A Fuji write requires `FUJI_ALLOW_TRANSACTIONS=1` for the command, a matching admin signer and a positive Test AVAX balance. `-Action LoadAdmin` loads the protected admin key into the current PowerShell process for that step. Close the shell or remove that environment variable after use. The scripts verify chain ID before sending and write Fuji deployment information to `blockchain/deployments/43113.json` and `frontend/contracts/43113.json`. The client bundle records the canonical public RPC and omits any private override. If the vault transaction fails after MockUSDC deploys, rerunning with the same settings resumes from the verified MockUSDC address. The Fuji seed script uses the admin signer to approve roles and send test MockUSDC to the seller.
 
 ### Connect MetaMask to the local node
 

@@ -1,11 +1,9 @@
 import { MaxUint256, ZeroHash, isHexString, sha256, toUtf8Bytes } from "ethers";
-import deployment from "@/contracts/31337.json";
-import { getLocalContracts, withLocalProvider } from "@/lib/blockchain";
+import { getContracts, withChainProvider } from "@/lib/blockchain";
 import { maxEvidenceBytes } from "@/lib/evidence";
 import { requestDeviceCommitment } from "@/lib/evidence-client";
 import { formText, hashLocalFile, parseMockUsdc, parseWalletAddress } from "@/lib/vault-inputs";
 
-export const vaultAddress = deployment.contracts.WarrantyVault.address;
 const maxDuration = (1n << 64n) - 1n;
 
 export function parseReserve(value: string) {
@@ -49,8 +47,9 @@ export async function prepareRegistration(form: FormData, seller: string, maxFee
 }
 
 export async function checkRegistration(seller: string, registration: Awaited<ReturnType<typeof prepareRegistration>>["registration"]) {
-  return withLocalProvider(async (provider) => {
-    const { vault, token } = getLocalContracts(provider);
+  return withChainProvider(async (provider) => {
+    const { vault, token } = getContracts(provider);
+    const vaultAddress = await vault.getAddress();
     const [sellerApproved, primaryApproved, fallbackApproved, existingId, fee, balance, allowance] = await Promise.all([
       vault.approvedSellers(seller),
       vault.approvedArbiters(registration.primaryArbiter),
@@ -66,6 +65,6 @@ export async function checkRegistration(seller: string, registration: Awaited<Re
     if (fee > registration.maxFee) throw new Error("The registration fee increased. Refresh the quote and try again.");
     const cost: bigint = registration.reserve + fee;
     if (cost > MaxUint256 || balance < cost) throw new Error("Your MockUSDC balance is below the registration total.");
-    return { cost, allowance: allowance as bigint };
+    return { cost, allowance: allowance as bigint, vaultAddress };
   });
 }

@@ -7,7 +7,7 @@ import { DocumentReview } from "@/components/document-review";
 import { CoverageBadges, PassportFacts, PassportHistories, RecordBadge } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
 import { decisionRestriction, readArbiterDashboard, repairRestriction, type ArbiterRecord } from "@/lib/arbiter";
-import { diagnosisClaimsEnabled, getLocalContracts, localChain } from "@/lib/blockchain";
+import { diagnosisClaimsEnabled, getContracts, vaultChain } from "@/lib/blockchain";
 import { faultCategories, type ClaimDetails } from "@/lib/claim-details";
 import { evidenceFileAccept, evidenceProofs } from "@/lib/evidence";
 import { fetchClaimDetails, storeRepairEvidence } from "@/lib/evidence-client";
@@ -27,14 +27,14 @@ export function ArbiterDashboard() {
     const title = kind === "repair" ? `Record repair for passport #${passport.id}` :
       `${kind === "approve" ? "Approve" : "Reject"} claim #${pending?.id}`;
     return workspace.perform(title, async () => {
-      const overrides = { chainId: localChain.id };
+      const overrides = { chainId: vaultChain.id };
       if (kind === "repair") {
         const restriction = repairRestriction(passport, address);
         if (restriction) throw new Error(restriction);
         const file = form.get("repair");
         if (!(file instanceof File) || file.size === 0) throw new Error("Select a completed repair document.");
         const recordHash = await storeRepairEvidence(address, passport.id, file);
-        return (signer) => getLocalContracts(signer).vault.addServiceRecord(passport.id, recordHash, overrides);
+        return (signer) => getContracts(signer).vault.addServiceRecord(passport.id, recordHash, overrides);
       }
 
       if (!pending) throw new Error("This passport has no pending claim.");
@@ -44,12 +44,12 @@ export function ArbiterDashboard() {
       const notes = formText(form, "decision");
       if (!notes.trim()) throw new Error(kind === "reject" ? "Enter the rejection reason." : "Enter your decision notes.");
       const decisionHash = sha256(toUtf8Bytes(notes));
-      if (kind === "reject") return (signer) => getLocalContracts(signer).vault.rejectClaim(pending.id, decisionHash, overrides);
+      if (kind === "reject") return (signer) => getContracts(signer).vault.rejectClaim(pending.id, decisionHash, overrides);
       const eligibleCost = parseMockUsdc(formText(form, "eligibleCost"));
       if (eligibleCost === null || eligibleCost === 0n) {
         throw new Error("Enter a positive eligible repair cost, up to six decimal places.");
       }
-      return (signer) => getLocalContracts(signer).vault.approveDiagnosedClaim(pending.id, eligibleCost, decisionHash, overrides);
+      return (signer) => getContracts(signer).vault.approveDiagnosedClaim(pending.id, eligibleCost, decisionHash, overrides);
     }, passport.id.toString());
   }
 
@@ -58,7 +58,7 @@ export function ArbiterDashboard() {
     <WalletWorkspace title="Arbiter dashboard" description="Review assigned claims, record decisions, and add repair records."
       walletLabel="Arbiter wallet" wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}
       badge={data ? <RecordBadge tone={data.approved ? "positive" : "neutral"}>{data.approved ? "Approved arbiter" : "New assignments disabled"}</RecordBadge> : undefined}>
-      {!address && <p className="record-panel record-hint">Connect your arbiter wallet on Hardhat Local to see its assignments.</p>}
+      {!address && <p className="record-panel record-hint">Connect your arbiter wallet on {vaultChain.name} to see its assignments.</p>}
       {loading && !data && <p className="record-panel record-hint" role="status">Reading assigned passports…</p>}
       {data && (records.length === 0 ? <p className="record-panel record-hint">This wallet has no assigned passports.</p> : (
         <div className="record-panel workspace-summary" aria-label="Arbiter assignments">

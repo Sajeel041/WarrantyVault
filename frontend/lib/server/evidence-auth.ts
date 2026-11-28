@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { getAddress, isHexString, verifyMessage, ZeroAddress } from "ethers";
 import type { NextRequest } from "next/server";
-import { localChain } from "@/lib/blockchain";
+import { vaultChain } from "@/lib/blockchain";
 import { EvidenceError, evidenceJson, requestOrigin } from "@/lib/server/evidence-http";
 
 type Session = { address: string; origin: string; expiresAt: number };
@@ -39,7 +39,7 @@ export function issueChallenge(request: NextRequest, value: unknown) {
   const message = [
     `${new URL(origin).host} wants you to sign in with your Ethereum account:`, address, "",
     "Sign in to WarrantyVault private evidence.", "", `URI: ${origin}`, "Version: 1",
-    `Chain ID: ${localChain.id}`, `Nonce: ${nonce}`, `Issued At: ${new Date(now).toISOString()}`,
+    `Chain ID: ${vaultChain.id}`, `Nonce: ${nonce}`, `Issued At: ${new Date(now).toISOString()}`,
     `Expiration Time: ${new Date(expiresAt).toISOString()}`,
   ].join("\n");
   makeRoom(auth.challenges);

@@ -1,6 +1,6 @@
 import { isError } from "ethers";
 import { repairRestriction } from "@/lib/arbiter";
-import { diagnosisClaimsEnabled, withVaultSnapshot, type VaultSnapshot } from "@/lib/blockchain";
+import { deploymentError, diagnosisClaimsEnabled, vaultChain, withVaultSnapshot, type VaultSnapshot } from "@/lib/blockchain";
 import type { EvidenceReference } from "@/lib/evidence";
 import { CoverageStatus, readPassport, type Claim } from "@/lib/passport";
 import { isPassportId } from "@/lib/passport-id";
@@ -12,12 +12,13 @@ export function evidenceId(value: string | null) {
 }
 
 function missingEvidence() {
-  return new EvidenceError(404, "The referenced document was not found on Hardhat Local.");
+  return new EvidenceError(404, `The referenced document was not found on ${vaultChain.name}.`);
 }
 
 async function withEvidenceVault<T>(read: (snapshot: VaultSnapshot) => Promise<T>) {
+  if (deploymentError) throw new EvidenceError(503, deploymentError);
   try {
-    return await withVaultSnapshot(read, process.env.WARRANTYVAULT_RPC_URL);
+    return await withVaultSnapshot(read, process.env.WARRANTYVAULT_RPC_URL?.trim() || undefined);
   } catch (error) {
     if (isError(error, "CALL_EXCEPTION") && ["PassportNotFound", "ClaimNotFound"].includes(error.revert?.name ?? "")) throw missingEvidence();
     throw error;

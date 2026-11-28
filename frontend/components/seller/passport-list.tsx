@@ -4,6 +4,7 @@ import { Files, PackageOpen } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DocumentReview } from "@/components/document-review";
+import { vaultChain } from "@/lib/blockchain";
 import { evidenceProofs } from "@/lib/evidence";
 import { CoverageStatus, coverageLabels, formatBlockDate, formatGrade, formatMockUsdc, type Passport } from "@/lib/passport";
 
@@ -26,7 +27,7 @@ export function PassportList({ passports, seller, loading, busy, onAction, activ
         <div><h2 id="passports-title">Registered passports</h2><p>Activate coverage and manage unused reserves.</p></div>
       </div>
       {loading && !passports ? <p className="seller-empty" role="status">Reading registered devices…</p> : null}
-      {!loading && !passports && <p className="seller-empty">Connect a wallet on Hardhat Local to see its registrations.</p>}
+      {!loading && !passports && <p className="seller-empty">Connect a wallet on {vaultChain.name} to see its registrations.</p>}
       {passports?.length === 0 && (
         <div className="seller-empty"><PackageOpen size={24} aria-hidden="true" /><p>Your registered devices will appear here.</p></div>
       )}

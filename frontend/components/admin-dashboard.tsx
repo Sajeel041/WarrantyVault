@@ -4,7 +4,7 @@ import { formatUnits } from "ethers";
 import type { FormEvent } from "react";
 import { RecordBadge } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
-import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { getContracts, vaultChain } from "@/lib/blockchain";
 import { readAdminDashboard } from "@/lib/admin";
 import { formatMockUsdc } from "@/lib/passport";
 import type { ApprovalRole, RoleApproval } from "@/lib/role-approvals";
@@ -22,8 +22,8 @@ export function AdminDashboard() {
     return workspace.perform(`${enabled ? "Approve" : "Disable"} ${role}`, () => {
       const account = parseWalletAddress(formText(form, "account"), role);
       return (signer) => {
-        const { vault } = getLocalContracts(signer);
-        const overrides = { chainId: localChain.id };
+        const { vault } = getContracts(signer);
+        const overrides = { chainId: vaultChain.id };
         return role === "seller" ? vault.setSeller(account, enabled, overrides) : vault.setArbiter(account, enabled, overrides);
       };
     }, role);
@@ -36,7 +36,7 @@ export function AdminDashboard() {
     void workspace.perform("Update registration fee", () => {
       const amount = parseMockUsdc(formText(form, "fee"));
       if (amount === null) throw new Error("Enter a supported fee of zero or more, with up to six decimal places.");
-      return (signer) => getLocalContracts(signer).vault.setFee(amount, { chainId: localChain.id });
+      return (signer) => getContracts(signer).vault.setFee(amount, { chainId: vaultChain.id });
     }, "fee");
   }
 
@@ -44,7 +44,7 @@ export function AdminDashboard() {
     <WalletWorkspace title="Admin dashboard" description="Manage seller and arbiter approvals and review platform activity."
       walletLabel="Admin wallet" wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}
       badge={data ? <RecordBadge tone={data.authorized ? "positive" : "attention"}>{data.authorized ? "Contract owner" : "Administrator wallet required"}</RecordBadge> : undefined}>
-      {!address && <p className="record-panel record-hint">Connect your admin wallet on Hardhat Local to view platform settings.</p>}
+      {!address && <p className="record-panel record-hint">Connect your admin wallet on {vaultChain.name} to view platform settings.</p>}
       {loading && !data && <p className="record-panel record-hint" role="status">Reading platform settings…</p>}
       {data && <>
         {!data.authorized && <p className="record-panel record-hint">Connect the contract owner to change approvals and fees.</p>}
@@ -74,7 +74,7 @@ export function AdminDashboard() {
             </fieldset>
           </form>
           <WorkspaceTransaction activity={activity?.target === "fee" ? activity : null} />
-          <p className="record-hint workspace-block">{localChain.name} · Block {data.blockNumber}</p>
+          <p className="record-hint workspace-block">{vaultChain.name} · Block {data.blockNumber}</p>
         </section>
       </>}
     </WalletWorkspace>

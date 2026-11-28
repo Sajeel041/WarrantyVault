@@ -4,6 +4,9 @@ require("dotenv").config({ path: path.join(__dirname, ".env") });
 require("@nomicfoundation/hardhat-ethers");
 
 const fujiPrivateKey = process.env.FUJI_PRIVATE_KEY?.trim();
+if (fujiPrivateKey && !/^0x[0-9a-f]{64}$/i.test(fujiPrivateKey)) {
+  throw new Error("FUJI_PRIVATE_KEY must be a 32-byte hexadecimal key with a 0x prefix.");
+}
 
 /** @type {import("hardhat/config").HardhatUserConfig} */
 module.exports = {

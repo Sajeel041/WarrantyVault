@@ -1,7 +1,7 @@
 "use client";
 
 import { isHexString, ZeroHash } from "ethers";
-import { localChain, readWalletSession, withLocalSigner } from "@/lib/blockchain";
+import { vaultChain, readWalletSession, withWalletSigner } from "@/lib/blockchain";
 import type { ClaimDetails } from "@/lib/claim-details";
 import { maxEvidenceBytes, type EvidenceProof } from "@/lib/evidence";
 import { hashLocalFile } from "@/lib/vault-inputs";
@@ -17,8 +17,8 @@ async function activeWallet(address: string) {
   const wallet = window.ethereum;
   if (!wallet) throw new Error("Connect a browser wallet to access private evidence.");
   const current = await readWalletSession(wallet);
-  if (current.address !== address || current.chainId !== localChain.id) {
-    throw new Error("Select the same wallet on Hardhat Local to continue.");
+  if (current.address !== address || current.chainId !== vaultChain.id) {
+    throw new Error(`Select the same wallet on ${vaultChain.name} to continue.`);
   }
   return wallet;
 }
@@ -32,7 +32,7 @@ async function signIn(address: string) {
   const challenge = await fetch(`${endpoint}/session`, jsonPost({ action: "challenge", address }));
   if (!challenge.ok) throw await responseError(challenge);
   const { nonce, message }: { nonce: string; message: string } = await challenge.json();
-  const signature = await withLocalSigner(wallet, address, (signer) => signer.signMessage(message));
+  const signature = await withWalletSigner(wallet, address, (signer) => signer.signMessage(message));
   await activeWallet(address);
   const verified = await fetch(`${endpoint}/session`, jsonPost({ action: "verify", nonce, signature }));
   if (!verified.ok) throw await responseError(verified);

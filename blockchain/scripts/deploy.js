@@ -2,7 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { artifacts, ethers } = require("hardhat");
-const { contractNames, deploymentPath, getLocalContext, readDeployment, isLiveDeployment } = require("./local-deployment");
+const { contractNames, deploymentPath, getDeploymentContext, readDeployment, isLiveDeployment } = require("./deployment-context");
 
 async function writeJson(filePath, data) {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
@@ -34,10 +34,11 @@ async function deployContract(name, signer, args, artifact) {
 }
 
 async function main() {
-  const { signers, ...context } = await getLocalContext();
+  const { signers, ...context } = await getDeploymentContext();
   const mockArtifact = await artifacts.readArtifact("MockUSDC");
   const vaultArtifact = await artifacts.readArtifact("WarrantyVault");
-  const previous = await readDeployment();
+  const manifestPath = deploymentPath(context.chainId);
+  const previous = await readDeployment(context.chainId);
   let deployment;
 
   if (
@@ -49,7 +50,13 @@ async function main() {
     console.log(`Reusing MockUSDC at ${deployment.contracts.MockUSDC.address}.`);
     console.log(`Reusing WarrantyVault at ${deployment.contracts.WarrantyVault.address}.`);
   } else {
-    const mock = await deployContract("MockUSDC", signers.admin, [], mockArtifact);
+    const resumeFuji = context.network === "fuji" && !previous?.contracts?.WarrantyVault &&
+      previous?.contracts?.MockUSDC?.buildHash === ethers.keccak256(mockArtifact.bytecode) &&
+      await isLiveDeployment(previous, context, ["MockUSDC"]);
+    const mock = resumeFuji ? previous.contracts.MockUSDC : await deployContract("MockUSDC", signers.admin, [], mockArtifact);
+    if (context.network === "fuji" && !resumeFuji) {
+      await writeJson(manifestPath, { ...context, contracts: { MockUSDC: mock } });
+    }
     const vault = await deployContract("WarrantyVault", signers.admin, [
       context.accounts.admin,
       mock.address,
@@ -65,13 +72,13 @@ async function main() {
     return [name, { address, blockNumber, codeHash, abi: compiledArtifacts[name].abi }];
   }));
   const frontendPath = path.join(__dirname, "..", "..", "frontend", "contracts", `${context.chainId}.json`);
+  await writeJson(manifestPath, deployment);
   await writeJson(frontendPath, {
     network: context.network,
     chainId: context.chainId,
     rpcUrl: context.rpcUrl,
     contracts: frontendContracts,
   });
-  await writeJson(deploymentPath, deployment);
   console.log(`Wrote the deployment manifest and frontend ABIs for chain ${context.chainId}.`);
 }
 

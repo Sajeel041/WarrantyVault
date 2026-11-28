@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import { DocumentReview } from "@/components/document-review";
 import { CoverageBadges, PassportFacts, PassportHistories } from "@/components/passport-record";
 import { WalletWorkspace, WorkspaceTransaction } from "@/components/wallet-workspace";
-import { getLocalContracts, localChain } from "@/lib/blockchain";
+import { getContracts, vaultChain } from "@/lib/blockchain";
 import { faultCategories, isFaultCategory, maxClaimDescriptionLength } from "@/lib/claim-details";
 import { evidenceFileAccept, evidenceProofs } from "@/lib/evidence";
 import { storeClaimEvidence } from "@/lib/evidence-client";
@@ -25,7 +25,7 @@ export function OwnerDashboard() {
     const id = passport.id.toString();
     const title = kind === "claim" ? `File claim for passport #${id}` : `Transfer passport #${id}`;
     return workspace.perform(title, async () => {
-      const overrides = { chainId: localChain.id };
+      const overrides = { chainId: vaultChain.id };
       if (kind === "claim") {
         const restriction = claimRestriction(passport);
         if (restriction) throw new Error(restriction);
@@ -36,13 +36,13 @@ export function OwnerDashboard() {
         const evidence = form.get("evidence");
         if (!(evidence instanceof File) || evidence.size === 0) throw new Error("Select a claim evidence document.");
         const { evidenceHash, detailsHash } = await storeClaimEvidence(address, passport.id, evidence, { category, description });
-        return (signer) => getLocalContracts(signer).vault.fileClaim(passport.id, evidenceHash, detailsHash, overrides);
+        return (signer) => getContracts(signer).vault.fileClaim(passport.id, evidenceHash, detailsHash, overrides);
       }
       const restriction = transferRestriction(passport);
       if (restriction) throw new Error(restriction);
       const recipient = parseWalletAddress(formText(form, "recipient"), "recipient");
       if (recipient === address) throw new Error("Enter a recipient address different from your wallet.");
-      return (signer) => getLocalContracts(signer).vault["safeTransferFrom(address,address,uint256)"](address, recipient, passport.id, overrides);
+      return (signer) => getContracts(signer).vault["safeTransferFrom(address,address,uint256)"](address, recipient, passport.id, overrides);
     }, id);
   }
 
@@ -52,7 +52,7 @@ export function OwnerDashboard() {
       walletLabel="Buyer wallet" accountLabel="Connected wallet"
       wallet={wallet} address={address} loadError={error} loading={loading} busy={busy} onRefresh={workspace.refresh}>
       {!activityHasPassport && <WorkspaceTransaction activity={activity} />}
-      {!address && <p className="record-panel record-hint">Connect your buyer wallet on Hardhat Local to view its passports.</p>}
+      {!address && <p className="record-panel record-hint">Connect your buyer wallet on {vaultChain.name} to view its passports.</p>}
       {loading && !data && <p className="record-panel record-hint" role="status">Reading owned passports…</p>}
       {data?.records.length === 0 && <p className="record-panel record-hint">This wallet holds no device passports.</p>}
       <div className="workspace-stack" key={address}>

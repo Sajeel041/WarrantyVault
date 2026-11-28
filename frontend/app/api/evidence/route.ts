@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { localChain } from "@/lib/blockchain";
+import { vaultChain } from "@/lib/blockchain";
 import { maxEvidenceBytes, type EvidenceReference } from "@/lib/evidence";
 import { loadClaimDetails, stageClaimDetails, validateClaimDetails } from "@/lib/server/claim-details-store";
 import { authorizePassportUpload, evidenceId, requireEvidenceSeller, resolveEvidence } from "@/lib/server/evidence-access";
@@ -29,7 +29,7 @@ export function GET(request: NextRequest) {
     if (request.nextUrl.searchParams.get("view") === "details") {
       if (!("detailsHash" in evidence) || !evidence.detailsHash) throw new EvidenceError(404, "The stored claim details are unavailable.");
       const details = await loadClaimDetails({
-        chainId: localChain.id, vaultAddress: evidence.vaultAddress, passportId: reference.passportId,
+        chainId: vaultChain.id, vaultAddress: evidence.vaultAddress, passportId: reference.passportId,
         claimant: uploader, evidenceHash: hash,
       }, evidence.detailsHash);
       return evidenceJson(details);
@@ -63,7 +63,7 @@ export function POST(request: NextRequest) {
       const hash = await saveEvidenceFile(uploader, await validateEvidenceFile(form.get("file")));
       if (!details) return evidenceJson({ hash });
       const detailsHash = await stageClaimDetails({
-        chainId: localChain.id, vaultAddress, passportId, claimant: uploader, evidenceHash: hash,
+        chainId: vaultChain.id, vaultAddress, passportId, claimant: uploader, evidenceHash: hash,
       }, details);
       return evidenceJson({ hash, detailsHash });
     }
