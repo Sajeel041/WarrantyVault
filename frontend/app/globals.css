@@ -169,13 +169,15 @@ button, summary { cursor: pointer; }
 .wallet-dialog {
   position: fixed;
   inset: 0;
-  width: min(28rem, calc(100% - 2rem));
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
   margin: auto;
   border: 1px solid var(--line);
   border-radius: 1rem;
   padding: 1.75rem;
   background: #fff;
   color: var(--ink);
+  overflow: auto;
 }
 
 .wallet-dialog::backdrop { background: #07120bd1; }
@@ -185,6 +187,30 @@ button, summary { cursor: pointer; }
 .wallet-dialog h2 { margin-top: .75rem; font-size: 1.55rem; font-weight: 800; letter-spacing: -.04em; }
 .wallet-dialog p { color: var(--muted); margin-block: .6rem 1.35rem; }
 .wallet-dialog :focus-visible { outline-color: var(--green); }
+.wallet-card, .wallet-transaction {
+  margin-top: .95rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--paper);
+  font-size: .9rem;
+}
+.wallet-card-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.wallet-card-heading span { display: flex; align-items: center; gap: .45rem; font-weight: 800; color: var(--green); }
+.wallet-refresh { padding: .2rem .35rem; font-weight: 800; color: var(--green); }
+.wallet-refresh:hover { text-decoration: underline; }
+.wallet-dialog .wallet-card p, .wallet-dialog .wallet-transaction p { margin: .3rem 0 0; }
+.wallet-readings { margin-top: .5rem; }
+.wallet-readings div { display: flex; justify-content: space-between; gap: .6rem; padding-block: .2rem; }
+.wallet-readings dt { color: var(--muted); }
+.wallet-readings dd { font-weight: 800; text-align: right; }
+.wallet-readings .wallet-address-row { display: block; }
+.wallet-readings .wallet-address-row dd { text-align: left; }
+.wallet-hash { display: block; margin-top: .2rem; color: var(--green); font-size: .82rem; overflow-wrap: anywhere; }
+.wallet-action, .wallet-connection-action { margin-top: 1rem; }
+.wallet-dialog button:disabled { cursor: default; opacity: .55; }
+.wallet-dialog .wallet-error { color: #8b2929; }
+.wallet-transaction.wallet-error { border-color: #ecd0cd; background: #fff4f2; }
 
 .hero {
   color: var(--night-text);

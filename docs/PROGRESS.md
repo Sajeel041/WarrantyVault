@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–10 are complete. Chunk 11, Blockchain Integration and Wallet Connection, is awaiting approval.
+Chunks 0–11 are complete. Chunk 12, Seller Dashboard, is awaiting approval.
 
 ## Completed work
 
@@ -21,6 +21,7 @@ Chunks 0–10 are complete. Chunk 11, Blockchain Integration and Wallet Connecti
 - Verified the contract requirements with a forced Solidity build and 68 passing tests. Added regression checks for cross-seller reserve isolation and rollback when an ERC-20 reports a failed transfer.
 - Deployed the two-contract demo to the standalone local node, published the manifest and frontend ABIs, and seeded the seller and arbiter roles.
 - Initialized the Next.js frontend, shared navigation and styling, responsive landing page, passport lookup entry, and four dashboard routes.
+- Connected the wallet dialog to the local contracts and added browser wallet authorization, network switching, balances, and the MockUSDC faucet.
 
 ## Installed toolchain
 
@@ -212,22 +213,35 @@ Built-in ImageGen created `frontend/public/images/refurbished-phone.webp`, encod
 Use case: product-mockup. Asset type: editorial photograph for the right side of WarrantyVault's hero. Premium, photorealistic studio shot of one unbranded graphite refurbished smartphone, rear three-quarter view with a restrained dual camera module, leaning diagonally against a low piece of textured charcoal stone. Landscape 3:2 framing, handset on the center-right with the full silhouette visible and unobstructed, dark negative space around it. Deep pine-gray backdrop (#111c18), subdued emerald rim light and neutral silver reflections on precision-machined edges, tactile graphite and stone. Quiet, credible fintech art direction with realistic optical depth. No text, logos, screens, interface cards, hands, floating objects, currency imagery, or watermarks.
 ```
 
+## Chunk 11 wallet and blockchain integration
+
+The frontend now uses `ethers@6.17.0` with the local addresses and ABIs in `frontend/contracts/31337.json`. The wallet dialog shows the live registration fee and funded reserves from Hardhat Local. Connected accounts on chain `31337` can check their mUSDC balance and mint test tokens. Network and account change events refresh the active session. The transaction hook checks the receipt using the local RPC and exposes its status, hash, and block.
+
+| Check | Result |
+| --- | --- |
+| `npm.cmd run typecheck` and `npm.cmd run build` | Passed. npm reported zero dependency findings during the ethers install. |
+| Browser without an injected wallet at 390 px | Read the actual fee and reserves from the local node and displayed the wallet setup guidance. |
+| Browser with a local EIP-1193 test wallet | Verified connection, user rejection, wrong-network handling, an unknown network error, account switching, balance refresh, and disconnect. |
+| Faucet transaction and receipt | Minted exactly 1,000 mUSDC to a development account. The wallet switched away during confirmation and the app verified the receipt from the local node. Block `12`, transaction `0xffb4578f0c14460397b8f2efcbfc5d4861e0a8e8793ce8f455179f9ae071a41c`. |
+
+The browser tests used an injected wallet backed by Hardhat. The MetaMask extension setup and manual faucet workflow are documented in [wallet and contract access](ARCHITECTURE.md#wallet-and-contract-access). The first combined source edit timed out in permission review. Smaller edits applied successfully.
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
 - The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. Fuji deployment is pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
-- Wallet connection and contract reads are planned for Chunk 11. Live passport verification is planned for Chunk 13.
+- The wallet dialog can read and write on the local chain. Live passport verification is planned for Chunk 13.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 11–16 | Wallet integration, stakeholder dashboards, public verification, and off-chain evidence management. |
+| 12–16 | Stakeholder dashboards, public verification, and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 11. It will use ethers and the deployment bundle to connect the app to the local chain and MetaMask, then add network checks, balances, and transaction status handling.
+Approve Chunk 12. It will connect the seller dashboard to on-chain registration, funding approvals, activation, cancellation, and eligible reserve withdrawals.
 
-Suggested Chunk 10 commit message `feat: initialize the WarrantyVault frontend`.
+Suggested Chunk 11 commit message `feat: connect the wallet and local WarrantyVault contracts`.

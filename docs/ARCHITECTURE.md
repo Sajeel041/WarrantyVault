@@ -12,7 +12,7 @@ The project will use a local Hardhat chain for development and end-to-end testin
 
 ## Frontend structure
 
-The Next.js App Router serves the landing page, passport lookup, and entry pages for the four stakeholder dashboards. The public lookup validates positive `uint256` passport IDs and passes them through the URL. Wallet connection and on-chain reads are the next integration step.
+The Next.js App Router serves the landing page, passport lookup, and entry pages for the four stakeholder dashboards. The public lookup validates positive `uint256` passport IDs and passes them through the URL. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
 
 | Path | Purpose |
 | --- | --- |
@@ -24,6 +24,23 @@ The Next.js App Router serves the landing page, passport lookup, and entry pages
 | `frontend/public/images/` | Bundled landing page photography. |
 
 Run `npm.cmd run dev` from `frontend/` and open `http://127.0.0.1:3000`. Use `npm.cmd run typecheck` to check TypeScript and `npm.cmd run build` to verify production output. Manrope and the hero image are served locally.
+
+### Wallet and contract access
+
+`frontend/lib/blockchain.ts` imports the addresses and ABIs from `frontend/contracts/31337.json`. Its `JsonRpcProvider` reads the fee, reserves, and balances from Hardhat Local. Its `BrowserProvider` connects to the injected wallet and checks both chain ID and the selected account before obtaining a signer. `WalletProvider` shares the active session across routes and refreshes data on account and network changes. The reusable transaction hook tracks a submitted hash through confirmation using the local RPC, then refreshes balances after a successful receipt.
+
+| Term | What it does here |
+| --- | --- |
+| Provider | Connects the app to a blockchain and relays requests. The public provider connects directly to the local node. |
+| Wallet | Manages accounts and asks the user to authorize signatures. MetaMask is an example. |
+| Signer | Represents an authorized wallet account and submits transactions from that address. |
+| ABI | Describes a contract's functions and events so ethers can encode calls and decode replies. |
+| Contract address | Identifies the deployed instance that receives a call on a specific chain. |
+| Read operation | Queries existing chain state, such as a token balance. |
+| Write transaction | Requests a signature and updates chain state when mined successfully. |
+| Transaction receipt | Reports the mined result with the transaction hash, block, status, and event logs. |
+
+To try the faucet, use a browser with MetaMask and the Hardhat Local network configured below. Open **Connect wallet**, approve **Connect browser wallet**, and switch to Hardhat Local if prompted by the app. Select **Mint 1,000 mUSDC** and confirm the transaction in the wallet. The dialog displays the receipt block and hash when confirmed.
 
 ## Blockchain development networks
 

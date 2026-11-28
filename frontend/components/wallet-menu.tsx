@@ -1,0 +1,104 @@
+"use client";
+
+import { formatUnits } from "ethers";
+import { Network, Wallet, X } from "lucide-react";
+import { useRef } from "react";
+import { getLocalContracts, localChain } from "@/lib/blockchain";
+import type { TransactionState } from "@/lib/use-local-transaction";
+import { useWallet } from "@/components/wallet-provider";
+
+function TransactionNotice({ state }: { state: TransactionState }) {
+  if (state.phase === "idle") return null;
+  const labels = {
+    signature: "Confirm in your wallet",
+    pending: "Waiting for confirmation",
+    confirmed: "Transaction confirmed",
+    failed: "Transaction needs attention",
+  };
+  const hash = "hash" in state ? state.hash : undefined;
+  return (
+    <div className={`wallet-transaction${state.phase === "failed" ? " wallet-error" : ""}`}
+      role={state.phase === "failed" ? "alert" : "status"}>
+      <strong>{labels[state.phase]}</strong>
+      {state.phase === "failed" && <p>{state.message}</p>}
+      {state.phase === "confirmed" && <p>Block {state.blockNumber}</p>}
+      {hash && <code className="wallet-hash">{hash}</code>}
+    </div>
+  );
+}
+
+export function WalletMenu() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const wallet = useWallet();
+  const { address, chainId } = wallet.session;
+  const connectedLocally = Boolean(address && chainId === localChain.id);
+  const shortAddress = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : null;
+  const formattedBalance = wallet.chain.status === "ready" && wallet.balance !== null
+    ? `${formatUnits(wallet.balance, wallet.chain.data.decimals)} ${wallet.chain.data.symbol}`
+    : "—";
+
+  return (
+    <>
+      <button className="button button-outline wallet-button" type="button"
+        aria-label={address ? "Wallet details" : "Connect wallet"}
+        onClick={() => { dialog.current?.showModal(); wallet.refresh(); }}>
+        <Wallet size={17} aria-hidden="true" />
+        <span className="wallet-label">{shortAddress ?? "Connect wallet"}</span>
+      </button>
+      <dialog ref={dialog} className="wallet-dialog" aria-labelledby="wallet-title">
+        <div className="dialog-header">
+          <Wallet size={24} aria-hidden="true" />
+          <form method="dialog">
+            <button className="icon-button" type="submit" aria-label="Close wallet dialog"><X size={20} aria-hidden="true" /></button>
+          </form>
+        </div>
+        <h2 id="wallet-title">{address ? "Your wallet" : "Connect wallet"}</h2>
+        <section className="wallet-card" aria-label="Local chain">
+          <div className="wallet-card-heading">
+            <span><Network size={17} aria-hidden="true" /> {localChain.name} · {localChain.id.toString()}</span>
+            <button className="wallet-refresh" type="button" onClick={wallet.refresh}>Refresh</button>
+          </div>
+          {wallet.chain.status === "loading" && <p role="status">Reading the local chain…</p>}
+          {wallet.chain.status === "error" && <p role="alert">{wallet.chain.message}</p>}
+          {wallet.chain.status === "ready" && (
+            <dl className="wallet-readings">
+              <div><dt>Registration fee</dt><dd>{formatUnits(wallet.chain.data.fee, wallet.chain.data.decimals)} {wallet.chain.data.symbol}</dd></div>
+              <div><dt>Funded reserves</dt><dd>{formatUnits(wallet.chain.data.totalReserved, wallet.chain.data.decimals)} {wallet.chain.data.symbol}</dd></div>
+            </dl>
+          )}
+        </section>
+        {address ? (
+          <section className="wallet-card" aria-label="Connected account">
+            <dl className="wallet-readings">
+              <div className="wallet-address-row"><dt>Connected address</dt><dd><code className="wallet-hash">{address}</code></dd></div>
+              <div><dt>Wallet network</dt><dd>{connectedLocally ? localChain.name : `Chain ${chainId?.toString() ?? "unknown"}`}</dd></div>
+              <div><dt>MockUSDC balance</dt><dd aria-live="polite">{formattedBalance}</dd></div>
+            </dl>
+            {connectedLocally ? (
+              <button className="button button-solid wallet-action" type="button"
+                disabled={wallet.chain.status !== "ready" || wallet.transactionBusy}
+                onClick={() => void wallet.runTransaction((signer) => getLocalContracts(signer).token.faucet())}>
+                Mint 1,000 mUSDC
+              </button>
+            ) : (
+              <button className="button button-solid wallet-action" type="button" disabled={wallet.walletBusy}
+                onClick={() => void wallet.updateWallet("switch")}>
+                {wallet.walletBusy ? "Check your wallet…" : "Switch to Hardhat Local"}
+              </button>
+            )}
+          </section>
+        ) : (
+          <div className="wallet-connection-action">
+            {wallet.available === false && <p>Open WarrantyVault in a browser with MetaMask or another compatible wallet to connect.</p>}
+            <button className="button button-solid" type="button" disabled={!wallet.available || wallet.walletBusy}
+              onClick={() => void wallet.updateWallet("connect")}>
+              {wallet.walletBusy ? "Check your wallet…" : "Connect browser wallet"}
+            </button>
+          </div>
+        )}
+        {wallet.walletError && <p className="wallet-error" role="alert">{wallet.walletError}</p>}
+        <TransactionNotice state={wallet.transaction} />
+      </dialog>
+    </>
+  );
+}
