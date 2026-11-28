@@ -88,6 +88,22 @@ npm.cmd --prefix frontend run dev -- --port 3000
 
 Open [the local app](http://127.0.0.1:3000). Configure the browser wallet with RPC `http://127.0.0.1:8545`, chain ID `31337`, and currency `ETH`. The seed command prints each role's public address. Use the corresponding Hardhat development accounts exclusively on the local chain.
 
+## Move claim details to Supabase
+
+1. Run [the claim table migration](frontend/sql/001_claim_details.sql) in the Supabase SQL Editor. It creates the table in the private `warrantyvault_private` schema.
+2. Copy your project's **Transaction pooler** connection string from the Supabase **Connect** panel. Set it as `WARRANTYVAULT_DATABASE_URL` in `frontend/.env.local` for the import. Keep the URL server-side. [Supabase connection settings](https://supabase.com/docs/guides/database/connecting-to-postgres)
+3. For an existing Fuji preview, pause claim submissions and import its SQLite file before enabling Postgres writes. From the repository root, verify the source first, then run the import.
+
+   ```powershell
+   $claimDb = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WarrantyVault\fuji-frontend\private-data\claim-details.sqlite'
+   npm.cmd --prefix frontend run db:migrate:claims -- "$claimDb" --check
+   npm.cmd --prefix frontend run db:migrate:claims -- "$claimDb"
+   ```
+
+4. To select Postgres for the deployed API, set `WARRANTYVAULT_DATABASE_URL` as a server-only Vercel variable and redeploy. A hosted end-to-end workflow also needs private file storage and shared wallet sign-in state.
+
+With an empty database URL, local development uses SQLite. The importer keeps the original salts and on-chain hashes and skips exact matches when rerun. If your database requires a custom root certificate, set its PEM as `WARRANTYVAULT_DATABASE_CA_CERT`.
+
 ## Tests and security
 
 ```powershell
@@ -104,4 +120,4 @@ The contract suite has **69 tests**. The isolated browser suite exercises regist
 
 Seller and arbiter permissions are enforced by the contract. A pending claim blocks transfers and reserve withdrawals. Private documents and raw device identifiers stay off-chain. The app checks wallet ownership and assignment before serving evidence, and verifies the stored documents against their on-chain hashes. [Architecture and security decisions](docs/ARCHITECTURE.md)
 
-The current build is a testnet prototype that uses mock assets and human arbiters. Physical inspection depends on the seller and arbiter. A claim awaiting both arbiters' attention can keep the reserve locked past expiry. Private evidence uses files and SQLite on the app host. Keep that directory on persistent private storage, and commit the example environment files only. A serverless evidence deployment would require durable file and claim storage and shared wallet sign-in state.
+The current build is a testnet prototype that uses mock assets and human arbiters. Physical inspection depends on the seller and arbiter. A claim awaiting both arbiters' attention can keep the reserve locked past expiry. Private documents still use files on the app host. Keep that directory on persistent private storage and commit the example environment files only.

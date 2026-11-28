@@ -1,8 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isFaultCategory, maxClaimDescriptionLength, type ClaimDetails } from "@/lib/claim-details";
+import { createClaimDetailsPool, findPostgresClaimDetailsByContent, findPostgresClaimDetailsByHash, insertPostgresClaimDetails } from "./claim-details-postgres.mjs";
+import { claimDetailsHash } from "./claim-details-record.mjs";
 import { EvidenceError } from "@/lib/server/evidence-http";
 import { privateStorageDirectory } from "@/lib/server/evidence-storage";
 
@@ -34,12 +36,14 @@ function scopeKey(location: ClaimLocation) {
   ]);
 }
 
-function commitDetails(scope: string, details: ClaimDetails, salt: string) {
-  const payload = JSON.stringify(["warrantyvault:claim-details:v1", scope, details.category, details.description, salt]);
-  return `0x${createHash("sha256").update(payload).digest("hex")}`;
+let claimDetailsPool: ReturnType<typeof createClaimDetailsPool> | undefined;
+
+function getClaimDetailsPool() {
+  const url = process.env.WARRANTYVAULT_DATABASE_URL?.trim();
+  if (url) return claimDetailsPool ??= createClaimDetailsPool(url);
 }
 
-async function withClaimDatabase<T>(run: (database: DatabaseSync) => T) {
+async function withSqliteClaimDatabase<T>(run: (database: DatabaseSync) => T) {
   const path = join(await privateStorageDirectory(), "claim-details.sqlite");
   try {
     const file = await open(path, "wx", 0o600);
@@ -70,37 +74,53 @@ export function validateClaimDetails(form: FormData): ClaimDetails {
   return { category, description };
 }
 
-export function stageClaimDetails(location: ClaimLocation, details: ClaimDetails) {
+export async function stageClaimDetails(location: ClaimLocation, details: ClaimDetails) {
   const scope = scopeKey(location);
   const { category, description } = details;
   const salt = randomBytes(32).toString("hex");
-  return withClaimDatabase((database) => {
-    database.prepare(`
-      INSERT INTO claim_details (scope, details_hash, category, description, salt)
-      VALUES (?, ?, ?, ?, ?) ON CONFLICT (scope, category, description) DO NOTHING
-    `).run(scope, commitDetails(scope, details, salt), category, description, salt);
-    const saved = database.prepare(`
-      SELECT details_hash, salt FROM claim_details WHERE scope = ? AND category = ? AND description = ?
-    `).get(scope, category, description);
-    if (typeof saved?.salt !== "string" || saved.details_hash !== commitDetails(scope, details, saved.salt)) {
-      throw new EvidenceError(409, "The stored claim details failed their integrity check.");
-    }
-    return saved.details_hash;
-  });
+  const hash = claimDetailsHash(scope, category, description, salt);
+  const pool = getClaimDetailsPool();
+  const saved = pool
+    ? await stagePostgresClaimDetails(pool, { scope, details_hash: hash, category, description, salt })
+    : await withSqliteClaimDatabase((database) => {
+      database.prepare(`
+        INSERT INTO claim_details (scope, details_hash, category, description, salt)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT (scope, category, description) DO NOTHING
+      `).run(scope, hash, category, description, salt);
+      return database.prepare(`
+        SELECT details_hash, category, description, salt FROM claim_details
+        WHERE scope = ? AND category = ? AND description = ?
+      `).get(scope, category, description);
+    });
+  if (typeof saved?.salt !== "string" || saved.category !== category || saved.description !== description ||
+      saved.details_hash !== claimDetailsHash(scope, category, description, saved.salt)) {
+    throw new EvidenceError(409, "The stored claim details failed their integrity check.");
+  }
+  return saved.details_hash;
 }
 
-export function loadClaimDetails(location: ClaimLocation, hash: string): Promise<ClaimDetails> {
+async function stagePostgresClaimDetails(
+  pool: ReturnType<typeof createClaimDetailsPool>,
+  row: Parameters<typeof insertPostgresClaimDetails>[1],
+) {
+  await insertPostgresClaimDetails(pool, row);
+  // Read after the insert statement so a concurrent request's winning row is visible.
+  return findPostgresClaimDetailsByContent(pool, row.scope, row.category, row.description);
+}
+
+export async function loadClaimDetails(location: ClaimLocation, hash: string): Promise<ClaimDetails> {
   const scope = scopeKey(location);
-  return withClaimDatabase((database) => {
-    const saved = database.prepare(`
-      SELECT category, description, salt FROM claim_details WHERE scope = ? AND details_hash = ?
-    `).get(scope, hash);
-    if (!saved) throw new EvidenceError(404, "The stored claim details are unavailable.");
-    const { category, description, salt } = saved;
-    if (!isFaultCategory(category) || typeof description !== "string" || typeof salt !== "string" ||
-        commitDetails(scope, { category, description }, salt) !== hash) {
-      throw new EvidenceError(409, "The stored claim details failed their integrity check.");
-    }
-    return { category, description };
-  });
+  const pool = getClaimDetailsPool();
+  const saved = pool
+    ? await findPostgresClaimDetailsByHash(pool, scope, hash)
+    : await withSqliteClaimDatabase((database) => database.prepare(`
+        SELECT category, description, salt FROM claim_details WHERE scope = ? AND details_hash = ?
+      `).get(scope, hash));
+  if (!saved) throw new EvidenceError(404, "The stored claim details are unavailable.");
+  const { category, description, salt } = saved;
+  if (!isFaultCategory(category) || typeof description !== "string" || typeof salt !== "string" ||
+      claimDetailsHash(scope, category, description, salt) !== hash) {
+    throw new EvidenceError(409, "The stored claim details failed their integrity check.");
+  }
+  return { category, description };
 }

@@ -394,6 +394,13 @@ The six receipts total `1,366,381` gas and `0.00000000021862096` Test AVAX. The 
 - Chunk 22 used read-only Fuji calls and spent zero Test AVAX. The admin still held `0.349799906495649075` Test AVAX and Passport #1 still held `8` mUSDC. The credential scan found no matching secrets in tracked changes or reachable Git history, and environment files, private SQLite data, and the IMEI key stayed outside Git.
 - The walkthrough uses the existing verified Fuji receipts. It includes a local replay for showing the human arbiter making a decision. [Setup and security](../README.md) · [Demo walkthrough](DEMO.md) · [Project description and business model](SUBMISSION.md)
 
+## Supabase claim database migration
+
+- Added server-side Postgres claim storage and a transactional importer for SQLite schema version 1. The existing local browser workflow still uses SQLite.
+- Verified all four existing Fuji claim commitments and imported copies into an isolated PostgreSQL-compatible database. Checked repeat imports, conflict rollback, concurrent duplicate submissions, and long multibyte descriptions. TypeScript and the local end-to-end browser test passed.
+- Applied the private claim table migration through Supabase MCP and imported the four Fuji records. Verified the stored details, salts, and hashes, checked that row-level security is active, and confirmed that public API roles have no access to the schema or table.
+- Vercel still needs its server-side Postgres connection. Hosted claim workflows also require durable private file storage and shared wallet sign-in state. [Migration instructions](../README.md#move-claim-details-to-supabase)
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.

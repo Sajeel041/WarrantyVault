@@ -153,7 +153,10 @@ async function startLocalFixture(t) {
   await startService(services, "WarrantyVault", appDir,
     [require.resolve("next/dist/bin/next"), "start", "--hostname", host, "--port", String(appPort)],
     async () => (await fetch(`${app}/verify`, { signal: AbortSignal.timeout(500) })).ok,
-    { WARRANTYVAULT_RPC_URL: testRpc, WARRANTYVAULT_DATA_DIR: evidenceDir, NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_WARRANTYVAULT_NETWORK: "localhost" });
+    {
+      WARRANTYVAULT_RPC_URL: testRpc, WARRANTYVAULT_DATA_DIR: evidenceDir, WARRANTYVAULT_DATABASE_URL: "",
+      NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_WARRANTYVAULT_NETWORK: "localhost",
+    });
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const pageErrors = [];
 
