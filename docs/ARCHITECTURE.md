@@ -12,7 +12,7 @@ The project will use a local Hardhat chain for development and end-to-end testin
 
 ## Frontend structure
 
-The Next.js App Router serves the landing page, passport lookup, seller dashboard, and entry pages for the owner, arbiter, and admin dashboards. The public lookup validates positive `uint256` passport IDs and passes them through the URL. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
+The Next.js App Router serves the landing page, public passport verification, seller dashboard, and entry pages for the owner, arbiter, and admin dashboards. The wallet dialog reads local coverage totals and handles signed MockUSDC faucet transactions.
 
 | Path | Purpose |
 | --- | --- |
@@ -49,6 +49,10 @@ Open `/seller` with the seeded seller account on Hardhat Local. `DeviceRegistere
 Registration accepts a precomputed 32-byte device commitment or generates a random value for a local demo. The browser hashes the exact inspection file bytes and the UTF-8 warranty terms with SHA-256. Keep the originals to verify their hashes later. Chunk 16 adds evidence storage and server-side device commitments.
 
 The registration form shows the reserve, fee, and total funding. It checks seller and arbiter approvals, duplicate commitments, and token balance, then requests a MockUSDC approval for the funding total when the allowance is too low. After approval confirms, the wallet submits `registerDevice` with the quoted fee as its maximum. The seller can start coverage by delivering an unsold passport to the buyer or cancel the unsold registration to refund its reserve. The dashboard offers withdrawal when coverage is expired, a reserve remains, and there is no pending claim.
+
+### Public passport verification
+
+`/verify?passport=<id>` validates the ID as a positive `uint256` before making RPC calls. On a valid lookup, the browser reads `getPassport`, `getClaims`, and `getHistory` at the same local block and displays the block number. Missing passports and RPC problems have separate messages. The QR code encodes the absolute verification URL for the current app origin. A device scanning it needs access to that origin. Public history displays on-chain hashes and transaction data.
 
 ## Blockchain development networks
 

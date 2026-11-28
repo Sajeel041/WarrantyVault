@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ScanLine } from "lucide-react";
 import { isPassportId, PassportLookup } from "@/components/passport-lookup";
+import { PublicPassport } from "@/components/public-passport";
 
 export const metadata: Metadata = { title: "Verify a passport" };
 
@@ -15,18 +16,18 @@ export default async function VerificationPage({ searchParams }: VerificationPag
   const invalid = passport !== undefined && !valid;
 
   return (
-    <main id="main-content" className="frame subpage flex-1">
-      <div className="subpage-panel">
-        <span className="verify-icon"><ScanLine size={26} aria-hidden="true" /></span>
-        <h1>Verify a device passport</h1>
-        <p>Enter the passport ID supplied by the seller.</p>
-        <PassportLookup value={input.slice(0, 78)} invalid={invalid} />
-        {invalid && <p className="form-error" id="passport-error" role="alert">Enter a valid positive passport ID.</p>}
-        <div className="status-panel">
-          <strong>{valid ? `Passport #${input}` : "Live passport lookup"}</strong>
-          <p>On-chain lookup will be available once public verification is connected.</p>
+    <main id="main-content" className="frame verification-page flex-1">
+      <div className="verification-search">
+        <div className="verify-intro">
+          <span className="verify-icon"><ScanLine size={26} aria-hidden="true" /></span>
+          <div><h1>Verify a device passport</h1><p>Enter a passport ID to check its warranty on-chain.</p></div>
+        </div>
+        <div>
+          <PassportLookup value={input.slice(0, 78)} invalid={invalid} />
+          {invalid && <p className="form-error" id="passport-error" role="alert">Enter a valid positive passport ID.</p>}
         </div>
       </div>
+      {valid && <PublicPassport key={input} id={input} />}
     </main>
   );
 }

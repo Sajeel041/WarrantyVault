@@ -4,7 +4,7 @@ import { Hexagon, PackagePlus } from "lucide-react";
 import { hexlify, randomBytes } from "ethers";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { parseReserve } from "@/lib/seller-registration";
-import { formatMockUsdc } from "@/lib/seller";
+import { formatMockUsdc } from "@/lib/passport";
 
 type RegistrationFormProps = {
   fee: bigint | null;

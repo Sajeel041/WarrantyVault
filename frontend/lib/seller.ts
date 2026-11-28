@@ -1,29 +1,6 @@
-import { EventLog, formatUnits, isError } from "ethers";
-import deployment from "@/contracts/31337.json";
-import { getLocalContracts, withLocalProvider } from "@/lib/blockchain";
-
-export enum CoverageStatus {
-  Funded,
-  Active,
-  Exhausted,
-  Expired,
-  Cancelled,
-}
-
-type DeviceDetails = {
-  model: string;
-  grade: bigint;
-  expiresAt: bigint;
-  reserveRemaining: bigint;
-  pendingClaimId: bigint;
-};
-
-export type SellerPassport = {
-  id: bigint;
-  device: DeviceDetails;
-  owner: string;
-  status: CoverageStatus;
-};
+import { EventLog, isError } from "ethers";
+import { withVaultSnapshot } from "@/lib/blockchain";
+import { readPassport } from "@/lib/passport";
 
 type SellerStats = {
   registeredCount: bigint;
@@ -35,16 +12,8 @@ type SellerStats = {
   returnedToSeller: bigint;
 };
 
-export function formatMockUsdc(amount: bigint) {
-  return `${formatUnits(amount, 6)} mUSDC`;
-}
-
 export async function readSellerDashboard(address: string) {
-  return withLocalProvider(async (provider) => {
-    const { vault, token } = getLocalContracts(provider);
-    const { blockNumber: fromBlock } = deployment.contracts.WarrantyVault;
-    const block = await provider.getBlock("latest");
-    if (!block || block.number < fromBlock) throw new Error("The local deployment is out of date. Redeploy and seed the contracts.");
+  return withVaultSnapshot(async ({ vault, token, block, fromBlock }) => {
     const atBlock = { blockTag: block.number };
     const [approved, balance, fee, stats, registrations, approvals]: [
       boolean, bigint, bigint, SellerStats, Awaited<ReturnType<typeof vault.queryFilter>>, Awaited<ReturnType<typeof vault.queryFilter>>,
@@ -66,10 +35,7 @@ export async function readSellerDashboard(address: string) {
       .map(([arbiter]) => arbiter);
 
     const ids = registrations.filter((event) => event instanceof EventLog).map((event) => BigInt(event.args.tokenId));
-    const passports = await Promise.all(ids.reverse().map(async (id): Promise<SellerPassport> => {
-      const [device, owner, status]: [DeviceDetails, string, bigint] = await vault.getPassport(id, atBlock);
-      return { id, device, owner, status: Number(status) as CoverageStatus };
-    }));
+    const passports = await Promise.all(ids.reverse().map((id) => readPassport(vault, id, block.number)));
     return { approved, balance, fee, stats, passports, approvedArbiters };
   });
 }

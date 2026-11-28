@@ -5,6 +5,7 @@ import {
   JsonRpcProvider,
   getAddress,
   toQuantity,
+  type Block,
   type ContractRunner,
   type Eip1193Provider,
   type JsonRpcSigner,
@@ -65,6 +66,17 @@ async function getLiveContracts(provider: Provider) {
     throw new Error("The local deployment is missing or out of date. Deploy and seed the contracts again.");
   }
   return contracts;
+}
+
+type VaultSnapshot = ReturnType<typeof getLocalContracts> & { block: Block; fromBlock: number };
+
+export async function withVaultSnapshot<T>(read: (snapshot: VaultSnapshot) => Promise<T>) {
+  return withLocalProvider(async (provider) => {
+    const fromBlock = deployment.contracts.WarrantyVault.blockNumber;
+    const block = await provider.getBlock("latest");
+    if (!block || block.number < fromBlock) throw new Error("The local deployment is out of date. Redeploy and seed the contracts.");
+    return read({ ...await getLiveContracts(provider), block, fromBlock });
+  });
 }
 
 export async function readLocalContracts(address: string | null) {

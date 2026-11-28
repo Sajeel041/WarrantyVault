@@ -2,7 +2,7 @@
 
 ## Current chunk
 
-Chunks 0–12 are complete. Chunk 13, Public Passport Verification, is awaiting approval.
+Chunks 0–13 are complete. Chunk 14, Owner Dashboard, is next.
 
 ## Completed work
 
@@ -23,6 +23,7 @@ Chunks 0–12 are complete. Chunk 13, Public Passport Verification, is awaiting 
 - Initialized the Next.js frontend, shared navigation and styling, responsive landing page, passport lookup entry, and four dashboard routes.
 - Connected the wallet dialog to the local contracts and added browser wallet authorization, network switching, balances, and the MockUSDC faucet.
 - Built the seller dashboard for funded registration, first-sale activation, unsold cancellation, eligible reserve withdrawal, and live seller statistics.
+- Added wallet-free public passport verification with on-chain claims and repair history, coverage limits, and QR codes.
 
 ## Installed toolchain
 
@@ -243,22 +244,33 @@ The passport list and seller statistics read live contract data. Sellers can sta
 
 The browser tests used an injected test wallet and a separate Hardhat node. The seeded local demo remains available at its existing RPC address. Secure evidence storage and server-side device commitments are scheduled for Chunk 16.
 
+## Chunk 13 public passport verification
+
+The public `/verify` route looks up a passport by ID on Hardhat Local. It shows the device, seller, holder, reserve, warranty dates, and coverage status. Claim and repair histories show amounts, decisions, timestamps, and document hashes. The QR code and copy button share the verification URL. The page explains that eligible claims are capped by the remaining reserve and decided by an assigned arbiter.
+
+| Check | Result |
+| --- | --- |
+| TypeScript and Next.js production build | Passed. Added `qrcode.react@4.2.0` for rendering verification QR codes. npm reported zero frontend dependency findings. |
+| Chromium without a wallet and isolated Hardhat RPC | Verified funded, active, exhausted, expired, and cancelled coverage, a pending claim, a paid claim, repair history, and the wallet holder. |
+| Lookup and sharing | Verified ID validation, missing passports, QR rendering, and copying the exact verification URL. Checked layouts at 1440 px, 390 px, and 320 px. |
+| Seller browser regression | Passed registration, activation, cancellation, claim lock, and expired-reserve withdrawal after the shared passport reads changed. |
+
 ## Known limitations
 
 - npm reported 21 dependency findings on install, including 7 high, 4 moderate, and 10 low. The lockfile retains the approved versions. The report includes OpenZeppelin's `Bytes` utility and packages brought in by Hardhat and ethers. Review advisories and compatible patched versions before using the toolchain for Fuji deployment.
 - The local node stores deployments in memory. A node reset clears local state and requires redeployment and seeding. Fuji deployment is pending. An unresolved claim stays pending until an eligible arbiter decides it, even after warranty expiry.
-- The dashboard targets Hardhat Local. Live public passport verification is planned for Chunk 13.
+- The dashboards and public verification target Hardhat Local. A QR code opens the app origin that generated it, so that origin must be reachable from the scanning device.
 
 ## Pending chunks
 
 | Chunks | Scope |
 | --- | --- |
-| 13–16 | Public verification, remaining stakeholder dashboards, and off-chain evidence management. |
+| 14–16 | Remaining stakeholder dashboards and off-chain evidence management. |
 | 17–18 | Optional AI assistance if mandatory work is complete and time permits, and complete local end-to-end verification. |
 | 19–22 | Fuji preparation, deployment, end-to-end verification, UI polish, and submission documentation. |
 
 ## Next required action
 
-Approve Chunk 13. It will let anyone look up a passport on-chain and view its coverage, expiry, claim and repair history, and a shareable QR code.
+Proceed with the approved Chunk 14 to add owner claim filing, coverage and history, and passport resale.
 
-Suggested Chunk 12 commit message `feat: build the funded warranty seller dashboard`.
+Suggested Chunk 13 commit message `feat: verify public warranty passports`.

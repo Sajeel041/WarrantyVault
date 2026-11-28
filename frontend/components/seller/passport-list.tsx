@@ -3,25 +3,14 @@
 import { Files, PackageOpen } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CoverageStatus, formatMockUsdc, type SellerPassport } from "@/lib/seller";
+import { CoverageStatus, coverageLabels, formatBlockDate, formatGrade, formatMockUsdc, type Passport } from "@/lib/passport";
 
 export type PassportAction =
   | { kind: "activate"; id: bigint; buyer: string }
   | { kind: "cancel" | "withdraw"; id: bigint };
 
-const coverageLabels = ["Funded", "Active", "Exhausted", "Expired", "Cancelled"];
-const gradeLabels = ["—", "A", "B", "C"];
-
-function expiryLabel(expiry: bigint) {
-  if (expiry === 0n) return "—";
-  const date = new Date(Number(expiry * 1_000n));
-  return Number.isNaN(date.getTime()) ? `${expiry} (Unix seconds)` : new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium", timeStyle: "short",
-  }).format(date);
-}
-
 export function PassportList({ passports, seller, loading, busy, onAction, activity }: {
-  passports: SellerPassport[] | null;
+  passports: Passport[] | null;
   seller: string | null;
   loading: boolean;
   busy: boolean;
@@ -53,9 +42,9 @@ export function PassportList({ passports, seller, loading, busy, onAction, activ
                 </span>
               </div>
               <dl className="seller-passport-details">
-                <div><dt>Condition</dt><dd>Grade {gradeLabels[Number(device.grade)] ?? "—"}</dd></div>
+                <div><dt>Condition</dt><dd>Grade {formatGrade(device.grade)}</dd></div>
                 <div><dt>Remaining reserve</dt><dd>{formatMockUsdc(device.reserveRemaining)}</dd></div>
-                <div><dt>Warranty expiry</dt><dd>{expiryLabel(device.expiresAt)}</dd></div>
+                <div><dt>Warranty expiry</dt><dd>{formatBlockDate(device.expiresAt)}</dd></div>
               </dl>
               {device.pendingClaimId > 0n && <p className="seller-hint">Claim #{device.pendingClaimId.toString()} is pending.</p>}
               {unsold && (
